@@ -33,3 +33,9 @@ This roadmap tracks feature milestones for **R34V Player** by **HELIX Origin**. 
 - [x] Modular mdBook documentation (`docs/`), `book.toml`, `docs/CNAME` (`r34v-player.helix-origin.club`), `docs/health`, community health files (`CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`), and GitHub Actions workflows (`ci.yml`, `pages.yml`, `release.yml`, `cleanup-runs.yml`).
 - [x] Cloudflare subdomain (`r34v-player.helix-origin.club`) and `/health` endpoint configured; flagship entry registered in `HELIX-Origin-Dev.github.io` and `HELIX-Origin-Dev/.github` profile.
 - [x] Multi-OS packaging & signing verification (Windows NSIS/Portable, macOS DMG/ZIP, Linux AppImage/DEB, Android APK) via CI and local signed Windows verification, plus `mdbook build` deployment check on GitHub Pages.
+
+## Milestone 5 — Search, Download Manager & QoL Polish
+
+- [ ] **Download manager improvements:** Add a clear-history action to remove completed, failed, and cancelled download entries, plus additional improvements such as open file / reveal in folder actions, pause/resume controls, persistent queue state across restarts, and bulk retry/clear actions.
+- [ ] **Search improvements:** Polish search query handling and fix issues with spaces, multi-word phrases, and special search terms against `rule34video.com` search endpoints and autocomplete.
+- [ ] **QoL improvements & polish:** UI and UX refinements across pages, video player controls, navigation ergonomics, and keyboard/accessibility polish.
