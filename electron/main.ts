@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { pathToFileURL } from 'node:url';
 import { isAllowedNavigationUrl } from '../shared/adblockRules';
 import type { AppSettings, CatalogQuery, HardFilterConfig, QueueItem, WatchHistoryEntry } from '../shared/types';
 import { AdShieldService } from './services/adblocker';
@@ -42,6 +43,11 @@ let auth: AuthService;
 let client: R34VClient;
 let downloader: DownloadManager;
 let streamProxy: StreamProxyService;
+
+app.setName('R34V Player');
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.helixorigin.r34v-player');
+}
 
 const isDev =
   !app.isPackaged &&
@@ -213,7 +219,7 @@ function createMainWindow(): void {
     }
   };
   mainWindow.once('ready-to-show', reveal);
-  setTimeout(reveal, 1500);
+  setTimeout(reveal, 4000);
 
   mainWindow.webContents.on('did-fail-load', (_e, code, desc, url) => {
     console.error(`[R34V Player] did-fail-load (${code}): ${desc} -> ${url}`);
@@ -221,13 +227,17 @@ function createMainWindow(): void {
   mainWindow.webContents.on('render-process-gone', (_e, details) => {
     console.error(`[R34V Player] render-process-gone: ${details.reason}`);
   });
-  if (isDev) {
-    mainWindow.webContents.on('console-message', (event) => {
-      if (event.level === 'error' || event.level === 'warning') {
-        console.error(`[Renderer] ${event.message}`);
-      }
-    });
-  }
+  mainWindow.webContents.on('console-message', (event) => {
+    if (event.level === 'error' || (isDev && event.level === 'warning')) {
+      console.error(`[Renderer] ${event.message}`);
+    }
+  });
+  mainWindow.webContents.once('did-finish-load', () => {
+    auth.initBackground();
+    setTimeout(() => {
+      void adShield.startEngineLoad();
+    }, 1500);
+  });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (isAllowedNavigationUrl(url) && !adShield.isUrlBlocked(url).blocked) {
@@ -238,10 +248,13 @@ function createMainWindow(): void {
     return { action: 'deny' };
   });
 
+  const allowedAppEntryUrl = pathToFileURL(path.join(__dirname, '../../dist/index.html')).href;
   mainWindow.webContents.on('will-navigate', (event, url) => {
     const devUrl = process.env.VITE_DEV_SERVER_URL || (isDev ? 'http://localhost:5175' : '');
     if (devUrl && url.startsWith(devUrl)) return;
-    if (url.startsWith('file://')) return;
+    if (url === allowedAppEntryUrl || url.startsWith(`${allowedAppEntryUrl}#`) || url.startsWith(`${allowedAppEntryUrl}?`)) {
+      return;
+    }
     adShield.recordNavigationBlocked(url);
     event.preventDefault();
   });
@@ -415,14 +428,32 @@ app.whenReady().then(() => {
     (state) => sendToRenderer('evt:auth', state)
   );
 
-  const getCookies = () => auth.getCookieHeader();
+  const getCookiesSync = () => auth.getCookieHeaderSync();
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
     callback(permission === 'fullscreen' && mainWindow !== null && wc === mainWindow.webContents);
   });
-  auth.getSession().setPermissionRequestHandler((_wc, _perm, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(
+    (_wc, permission) => permission === 'fullscreen'
+  );
 
-  adShield.attachToSession(session.defaultSession, getCookies);
-  adShield.attachToSession(auth.getSession(), getCookies);
+  if (!isDev) {
+    const prodCsp =
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: r34v-media:; media-src 'self' blob: https: r34v-media:; connect-src 'self' https://rule34video.com https://*.rule34video.com https://*.boomio-cdn.com; font-src 'self' data:;";
+    session.defaultSession.webRequest.onHeadersReceived({ urls: ['file://*/*'] }, (details, callback) => {
+      if (details.resourceType === 'mainFrame') {
+        callback({
+          responseHeaders: {
+            ...(details.responseHeaders || {}),
+            'Content-Security-Policy': [prodCsp],
+          },
+        });
+        return;
+      }
+      callback({});
+    });
+  }
+
+  adShield.attachToSession(session.defaultSession, getCookiesSync);
 
   client = new R34VClient(auth, () => store.getHardFilter());
   streamProxy = new StreamProxyService(dirs.cacheDir, auth, client);
@@ -437,28 +468,41 @@ app.whenReady().then(() => {
   registerMediaProtocol();
   registerIpcHandlers();
 
-  // Create and display window immediately without waiting for disk/network I/O
+  // Create and display window immediately in-memory without waiting for disk/network/partition I/O
   createMainWindow();
 
-  void store.waitForReady().then(() => {
+  void store.startHydration().then(() => {
     const s = store.getSettings();
     adShield.setEnabled(s.adBlockEnabled);
     registerBossKey(s.bossKeyEnabled);
     if (s.privacyPinEnabled) sendToRenderer('evt:lock');
   });
 
-  void auth.refreshState();
+  setTimeout(() => {
+    auth.initBackground();
+  }, 2000);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
   });
 });
 
-app.on('will-quit', () => {
+let quitPrepared = false;
+app.on('before-quit', (event) => {
+  if (quitPrepared) return;
+  event.preventDefault();
+  quitPrepared = true;
   globalShortcut.unregisterAll();
-  void streamProxy?.cleanup();
-  void store?.flush();
-  void shutdownBgWorker();
+  void Promise.race([
+    Promise.allSettled([
+      store?.flush() ?? Promise.resolve(),
+      streamProxy?.cleanup() ?? Promise.resolve(),
+      shutdownBgWorker(),
+    ]),
+    new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+  ]).finally(() => {
+    app.quit();
+  });
 });
 
 app.on('window-all-closed', () => {

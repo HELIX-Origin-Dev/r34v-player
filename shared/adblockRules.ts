@@ -109,7 +109,7 @@ export function isBlockedAdUrl(rawUrl: string): { blocked: boolean; domain: stri
 export function isAllowedNavigationUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    if (parsed.protocol !== 'https:') return false;
     return ALLOWED_TOP_LEVEL_HOSTS.some((h) => matchesDomainSuffix(parsed.hostname, h));
   } catch {
     return false;

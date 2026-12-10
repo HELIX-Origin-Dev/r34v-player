@@ -4,9 +4,11 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { parentPort } from 'node:worker_threads';
 import { promisify } from 'node:util';
+import { FiltersEngine, Request } from '@ghostery/adblocker';
 import { applyHardFilter } from '../../shared/hardFilter';
 import {
   isVerificationChallengeHtml,
+  parseLoginForm,
   parsePagination,
   parsePlaylistsFromHtml,
   parseTaxonomyList,
@@ -26,6 +28,9 @@ import type {
 const pbkdf2Async = promisify(crypto.pbkdf2);
 const PIN_ITERATIONS = 120_000;
 const PIN_KEYLEN = 32;
+
+let adblockEngine: FiltersEngine | null = null;
+let adblockInitPromise: Promise<{ ready: boolean }> | null = null;
 
 export type BgWorkerRequest =
   | {
@@ -74,8 +79,23 @@ export type BgWorkerRequest =
     }
   | {
       id: number;
+      op: 'parseLoginFormHtml';
+      payload: { html: string };
+    }
+  | {
+      id: number;
       op: 'deleteOwnedFiles';
       payload: { ownedRoot: string; filePaths: string[] };
+    }
+  | {
+      id: number;
+      op: 'initAdblockEngine';
+      payload: { cachePath: string };
+    }
+  | {
+      id: number;
+      op: 'matchAdblockUrl';
+      payload: { url: string; sourceUrl: string; type: string };
     };
 
 async function handleRequest(req: BgWorkerRequest): Promise<unknown> {
@@ -159,6 +179,10 @@ async function handleRequest(req: BgWorkerRequest): Promise<unknown> {
       return lists;
     }
 
+    case 'parseLoginFormHtml': {
+      return parseLoginForm(req.payload.html);
+    }
+
     case 'deleteOwnedFiles': {
       const rootResolved = path.resolve(req.payload.ownedRoot);
       let deleted = 0;
@@ -171,6 +195,54 @@ async function handleRequest(req: BgWorkerRequest): Promise<unknown> {
         }
       }
       return deleted;
+    }
+
+    case 'initAdblockEngine': {
+      if (adblockEngine) return { ready: true };
+      if (adblockInitPromise) return adblockInitPromise;
+
+      const { cachePath } = req.payload;
+      adblockInitPromise = (async () => {
+        try {
+          try {
+            const cached = await fsp.readFile(cachePath);
+            if (cached.byteLength > 0) {
+              adblockEngine = FiltersEngine.deserialize(new Uint8Array(cached));
+              return { ready: true };
+            }
+          } catch {
+            // Cache miss or corrupt cache — fetch prebuilt engine in worker thread
+          }
+
+          const timedFetch = ((input: string | URL | globalThis.Request, init?: RequestInit) =>
+            fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(15_000) })) as typeof fetch;
+
+          adblockEngine = await FiltersEngine.fromPrebuiltAdsAndTracking(timedFetch);
+          await fsp.mkdir(path.dirname(cachePath), { recursive: true });
+          await fsp.writeFile(cachePath, adblockEngine.serialize()).catch(() => {});
+          return { ready: Boolean(adblockEngine) };
+        } catch {
+          return { ready: Boolean(adblockEngine) };
+        } finally {
+          adblockInitPromise = null;
+        }
+      })();
+
+      return adblockInitPromise;
+    }
+
+    case 'matchAdblockUrl': {
+      if (!adblockEngine) return { match: false };
+      try {
+        const request = Request.fromRawDetails({
+          url: req.payload.url,
+          sourceUrl: req.payload.sourceUrl,
+          type: req.payload.type as Parameters<typeof Request.fromRawDetails>[0]['type'],
+        });
+        return { match: Boolean(adblockEngine.match(request).match) };
+      } catch {
+        return { match: false };
+      }
     }
   }
 }

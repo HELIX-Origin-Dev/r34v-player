@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -169,6 +172,7 @@ test('adblock rules block ad hosts and allow site hosts', () => {
   assert.equal(rules.isBlockedAdUrl('https://rule34video.com/get_file/1/a/1.mp4/').blocked, false);
   assert.equal(rules.isBlockedAdUrl('https://us-cdn05-prem.boomio-cdn.com/remote_control.php?file=x').blocked, false);
   assert.equal(rules.isAllowedNavigationUrl('https://rule34video.com/video/1/'), true);
+  assert.equal(rules.isAllowedNavigationUrl('http://rule34video.com/video/1/'), false);
   assert.equal(rules.isAllowedNavigationUrl('https://evil.example.com/'), false);
   assert.equal(rules.isAllowedNavigationUrl('javascript:alert(1)'), false);
   assert.equal(rules.needsRule34Referer('https://x.boomio-cdn.com/a'), true);
@@ -186,4 +190,117 @@ test('stream key sanitization and HTTP Range parsing', () => {
   assert.equal(fmt.parseHttpRange('bytes=1000-', 1000), null);
   assert.equal(fmt.parseHttpRange('bytes=500-100', 1000), null);
   assert.equal(fmt.parseHttpRange('invalid', 1000), null);
+});
+
+test('bundled bgWorker runs standalone outside repo without node_modules', async () => {
+  const srcWorker = path.join(root, 'dist-electron', 'electron', 'workers', 'bgWorker.js');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'r34v-bgworker-'));
+  const copiedWorker = path.join(tmpDir, 'bgWorker.js');
+  fs.copyFileSync(srcWorker, copiedWorker);
+
+  const worker = new Worker(copiedWorker);
+  const call = (id, op, payload) =>
+    new Promise((resolve, reject) => {
+      const onMsg = (msg) => {
+        if (msg.id !== id) return;
+        cleanup();
+        resolve(msg);
+      };
+      const onErr = (err) => {
+        cleanup();
+        reject(err);
+      };
+      const cleanup = () => {
+        worker.off('message', onMsg);
+        worker.off('error', onErr);
+      };
+      worker.on('message', onMsg);
+      worker.on('error', onErr);
+      worker.postMessage({ id, op, payload });
+    });
+
+  try {
+    const pinRes = await call(1, 'hashPin', { pin: '1234' });
+    assert.equal(pinRes.ok, true);
+    assert.ok(pinRes.result.salt && pinRes.result.hash);
+
+    const verifyOk = await call(2, 'verifyPin', {
+      pin: '1234',
+      salt: pinRes.result.salt,
+      hash: pinRes.result.hash,
+    });
+    assert.equal(verifyOk.ok, true);
+    assert.equal(verifyOk.result, true);
+
+    const verifyBad = await call(3, 'verifyPin', {
+      pin: '9999',
+      salt: pinRes.result.salt,
+      hash: pinRes.result.hash,
+    });
+    assert.equal(verifyBad.ok, true);
+    assert.equal(verifyBad.result, false);
+
+    const adRes = await call(4, 'matchAdblockUrl', {
+      url: 'https://example.com/script.js',
+      sourceUrl: 'https://rule34video.com/',
+      type: 'script',
+    });
+    assert.equal(adRes.ok, true);
+    assert.equal(adRes.result.match, false);
+
+    const formRes = await call(5, 'parseLoginFormHtml', {
+      html: '<form><input type="hidden" name="remember_me_csrf_token" value="tok_xyz"/></form>',
+    });
+    assert.equal(formRes.ok, true);
+    assert.equal(formRes.result.csrfToken, 'tok_xyz');
+    assert.equal(formRes.result.hasCaptcha, false);
+
+    const catRes = await call(6, 'parseCatalogHtml', {
+      html: '<div class="item thumb" data-video-card-id="42" data-ft="1"><a class="th" href="/video/42/demo/"><div class="img wrap_image"><img class="thumb" src="/a.jpg"/><div class="time">01:00</div></div><div class="thumb_title">Demo</div></a></div>',
+      currentPage: 1,
+      hardFilter: { ...filter.DEFAULT_HARD_FILTER },
+      accountFilters: { loggedIn: false, tags: [], categories: [], models: [], uploaders: [] },
+    });
+    assert.equal(catRes.ok, true);
+    assert.equal(catRes.result.items.length, 1);
+    assert.equal(catRes.result.items[0].id, 42);
+  } finally {
+    await worker.terminate();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('electron main process never loads cheerio/adblocker or sync FS/crypto on main thread', () => {
+  const electronDistDir = path.join(root, 'dist-electron', 'electron');
+  const workerFile = path.resolve(electronDistDir, 'workers', 'bgWorker.js');
+  const files = [];
+
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.js')) files.push(full);
+    }
+  };
+  walk(electronDistDir);
+  assert.ok(files.length > 0, 'Expected compiled Electron JS files');
+
+  const forbidden = [
+    /require\(['"](?:\.\.\/)*shared\/r34vParser['"]\)/,
+    /require\(['"]cheerio['"]\)/,
+    /require\(['"]@ghostery\/adblocker(?:-electron)?['"]\)/,
+    /\b(?:readFileSync|writeFileSync|readdirSync|statSync|unlinkSync|rmSync|mkdirSync|existsSync|pbkdf2Sync)\b/,
+  ];
+
+  for (const file of files) {
+    if (path.resolve(file) === workerFile) continue;
+    const src = fs.readFileSync(file, 'utf8');
+    for (const pattern of forbidden) {
+      assert.equal(
+        pattern.test(src),
+        false,
+        `Forbidden main-thread pattern ${pattern} found in ${path.relative(root, file)}`
+      );
+    }
+  }
 });

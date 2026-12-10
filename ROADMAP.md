@@ -32,4 +32,4 @@ This roadmap tracks feature milestones for **R34V Player** by **HELIX Origin**. 
 - [x] Complete `.github/branding/` kit (`logo/`, `banners/`, `social/`, `README.md`), `.github/social-preview.png`, installer artwork (`build/installer/`), and README SFW/NSFW previews.
 - [x] Modular mdBook documentation (`docs/`), `book.toml`, `docs/CNAME` (`r34v-player.helix-origin.club`), `docs/health`, community health files (`CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`), and GitHub Actions workflows (`ci.yml`, `pages.yml`, `release.yml`, `cleanup-runs.yml`).
 - [x] Cloudflare subdomain (`r34v-player.helix-origin.club`) and `/health` endpoint configured; flagship entry registered in `HELIX-Origin-Dev.github.io` and `HELIX-Origin-Dev/.github` profile.
-- [ ] Multi-OS packaging & signing verification (Windows NSIS/Portable, macOS DMG/ZIP, Linux AppImage/DEB, Android APK) via CI or local builds, plus `mdbook build` deployment check on GitHub Pages.
+- [x] Multi-OS packaging & signing verification (Windows NSIS/Portable, macOS DMG/ZIP, Linux AppImage/DEB, Android APK) via CI and local signed Windows verification, plus `mdbook build` deployment check on GitHub Pages.

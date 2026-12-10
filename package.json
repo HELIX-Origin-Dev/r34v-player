@@ -1,6 +1,6 @@
 {
   "name": "r34v-player",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Ad-free desktop & Android client with enhanced video player, two-layer hard-filtering, account sync, and offline library for rule34video.com",
   "homepage": "https://r34v-player.helix-origin.club/",
@@ -92,7 +92,7 @@
     ],
     "asarUnpack": [
       "build/icons/**/*",
-      "dist-electron/electron/workers/**/*"
+      "dist-electron/electron/workers/bgWorker.js"
     ],
     "win": {
       "icon": "build/icons/icon.ico",

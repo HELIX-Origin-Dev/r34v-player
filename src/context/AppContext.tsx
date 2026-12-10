@@ -165,7 +165,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     let active = true;
-    void Promise.all([
+    void Promise.allSettled([
       api.getSettings(),
       api.getHardFilter(),
       api.getAuthState(),
@@ -176,15 +176,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       api.getAdBlockStats(),
     ]).then(([s, hf, au, dl, lib, wh, q, ab]) => {
       if (!active) return;
-      setSettings(s);
-      setHardFilter(hf);
-      setAuth(au);
-      setDownloads(dl);
-      setOfflineLibrary(lib);
-      setWatchHistory(wh);
-      setQueue(q);
-      setAdblockStats(ab);
-      if (s.privacyPinEnabled) setLocked(true);
+      if (s.status === 'fulfilled') {
+        setSettings(s.value);
+        if (s.value.privacyPinEnabled) setLocked(true);
+      }
+      if (hf.status === 'fulfilled') setHardFilter(hf.value);
+      if (au.status === 'fulfilled') setAuth(au.value);
+      if (dl.status === 'fulfilled') setDownloads(dl.value);
+      if (lib.status === 'fulfilled') setOfflineLibrary(lib.value);
+      if (wh.status === 'fulfilled') setWatchHistory(wh.value);
+      if (q.status === 'fulfilled') setQueue(q.value);
+      if (ab.status === 'fulfilled') setAdblockStats(ab.value);
     });
 
     const unsub = api.subscribe({

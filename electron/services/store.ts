@@ -94,18 +94,24 @@ export class LocalStore {
   private defaults: PersistedState;
   private state: PersistedState;
   private writeTimer: NodeJS.Timeout | null = null;
-  private readyPromise: Promise<void>;
+  private readyPromise: Promise<void> | null = null;
 
   constructor(configDir: string, defaultDownloadsDir: string) {
     this.filePath = path.join(configDir, 'r34v-state.json');
     this.defaults = createDefaultState(defaultDownloadsDir);
-    // Initialize immediately in-memory so UI & main window never block on disk I/O
+    // Initialize purely in-memory; disk load is kicked off after window creation
     this.state = createDefaultState(defaultDownloadsDir);
-    this.readyPromise = this.loadAsync();
+  }
+
+  startHydration(): Promise<void> {
+    if (!this.readyPromise) {
+      this.readyPromise = this.loadAsync();
+    }
+    return this.readyPromise;
   }
 
   waitForReady(): Promise<void> {
-    return this.readyPromise;
+    return this.startHydration();
   }
 
   private async loadAsync(): Promise<void> {
@@ -210,13 +216,16 @@ export class LocalStore {
     if (!pin || !pin.trim()) {
       this.state.pin = null;
       this.state.settings.privacyPinEnabled = false;
-      this.scheduleSave();
-      return { enabled: false };
+    } else {
+      this.state.pin = await hashPinInWorker(pin.trim());
+      this.state.settings.privacyPinEnabled = true;
     }
-    this.state.pin = await hashPinInWorker(pin.trim());
-    this.state.settings.privacyPinEnabled = true;
-    this.scheduleSave();
-    return { enabled: true };
+    if (this.writeTimer) {
+      clearTimeout(this.writeTimer);
+      this.writeTimer = null;
+    }
+    await this.flush();
+    return { enabled: this.state.settings.privacyPinEnabled };
   }
 
   async verifyPrivacyPin(pin: string): Promise<boolean> {

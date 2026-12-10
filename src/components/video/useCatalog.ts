@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CatalogQuery, CatalogResult } from '@shared/types';
 import { useApp } from '@/context/AppContext';
 
@@ -7,24 +7,37 @@ export function useCatalog(query: CatalogQuery | null, deps: unknown[]) {
   const [result, setResult] = useState<CatalogResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const reqIdRef = useRef(0);
+
+  const queryKey = query ? JSON.stringify(query) : '';
+  const filterKey = JSON.stringify({ hardFilter, accountFilters: auth.accountFilters });
 
   const load = useCallback(async () => {
     if (!query) return;
+    const reqId = ++reqIdRef.current;
     setLoading(true);
     setError('');
     try {
-      setResult(await api.getCatalog(query));
+      const res = await api.getCatalog(query);
+      if (reqId === reqIdRef.current) {
+        setResult(res);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load catalog');
+      if (reqId === reqIdRef.current) {
+        setError(err instanceof Error ? err.message : 'Failed to load catalog');
+      }
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) {
+        setLoading(false);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, JSON.stringify(query)]);
+  }, [api, queryKey]);
 
   useEffect(() => {
     void load();
-  }, [load, hardFilter, auth.accountFilters, ...deps]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load, filterKey, ...deps]);
 
   return { result, loading, error, reload: load };
 }

@@ -494,14 +494,16 @@ export class StreamProxyService {
       if (stats.length <= MAX_CACHE_FILES && totalSize <= MAX_CACHE_BYTES) return;
 
       stats.sort((a, b) => a.mtimeMs - b.mtimeMs);
+      let remainingFiles = stats.length;
       for (const s of stats) {
-        if (stats.length <= MAX_CACHE_FILES && totalSize <= MAX_CACHE_BYTES) break;
+        if (remainingFiles <= MAX_CACHE_FILES && totalSize <= MAX_CACHE_BYTES) break;
         const key = path.basename(s.filePath, '.mp4');
         const active = this.entries.get(key);
         if (active && (!active.done || active.activeReaders > 0)) continue;
         await fsp.unlink(s.filePath).catch(() => {});
         this.entries.delete(key);
         totalSize -= s.size;
+        remainingFiles--;
       }
     } catch {
       // ignore LRU cleanup errors

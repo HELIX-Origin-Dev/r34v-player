@@ -4,6 +4,14 @@ All notable changes to **R34V Player** will be documented in this file.
 
 ## Unreleased
 
+## [0.1.1] - 2026-12-10
+
+### Fixed
+- **Packaged Background Worker Resolution (`app.asar.unpacked`):** Bundled `electron/workers/bgWorker.ts` into a self-contained CommonJS file (`dist-electron/electron/workers/bgWorker.js`) via `esbuild` and scoped `asarUnpack` strictly to `bgWorker.js` so packaged installs resolve `shared/*` and `cheerio` without `Cannot find module '../../shared/hardFilter'`.
+- **Non-Blocking Startup & Worker Offload (`cheerio` + EasyList + Cookies):** Split `shared/urlHelpers.ts` out from `shared/r34vParser.ts` and moved `parseLoginForm` into `bgWorker.js` so `cheerio` never loads on the Electron main thread, moved EasyList (`@ghostery/adblocker`) loading and third-party URL matching into `bgWorker.js`, deferred store hydration (`store.startHydration()`), Chromium `persist:r34v` partition setup (`auth.initBackground()`), and EasyList loading until after `createMainWindow()` and `did-finish-load`, replaced async cookie IPC lookups inside `webRequest.onBeforeSendHeaders` with an in-memory cached cookie snapshot, removed sync `fs.existsSync` from `workerClient.ts`, and added 20s fetch timeouts plus 30s worker RPC timeouts.
+- **Launch PIN Persistence & Error Feedback:** Flushed Launch PIN updates immediately to disk (`store.setPrivacyPin`) and added loading/error feedback in the `SettingsPage` PIN form.
+- **CSP, Navigation & Resilience Hardening:** Moved `'unsafe-inline'` / localhost dev CSP rules to a dev-only Vite plugin so production builds enforce strict `script-src 'self'`, restricted `file://` navigation strictly to the app's own `dist/index.html`, required `https://` in `isAllowedNavigationUrl`, added a React `ErrorBoundary` and bootstrap fallback UI, switched `AppContext` startup hydration to `Promise.allSettled`, fixed stale catalog race conditions in `useCatalog`, and fixed `StreamProxyService.enforceLruCap` file-count tracking.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added

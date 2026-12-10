@@ -1,9 +1,8 @@
 import type { BrowserWindow, Session } from 'electron';
-import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { ElectronBlocker, Request } from '@ghostery/adblocker-electron';
 import { isAllowedNavigationUrl, isBlockedAdUrl, needsRule34Referer, R34V_BASE_URL } from '../../shared/adblockRules';
 import type { AdBlockRecord, AdBlockStats } from '../../shared/types';
+import { initAdblockEngineInWorker, matchAdblockInWorker } from '../workers/workerClient';
 import { R34V_USER_AGENT } from './authService';
 
 export class AdShieldService {
@@ -12,8 +11,8 @@ export class AdShieldService {
   private blockedPopups = 0;
   private blockedNavigations = 0;
   private recentBlocked: AdBlockRecord[] = [];
-  private blocker: ElectronBlocker | null = null;
-  private blockerLoading = false;
+  private engineReady = false;
+  private engineLoading = false;
   private cacheDir: string;
   private attachedSessions = new Set<Session>();
   private onUpdate?: (stats: AdBlockStats) => void;
@@ -49,7 +48,12 @@ export class AdShieldService {
 
   isUrlBlocked(url: string): { blocked: boolean; domain: string; reason: string } {
     if (!this.enabled) return { blocked: false, domain: '', reason: '' };
-    if (url.startsWith('http://localhost:') || url.startsWith('http://127.0.0.1:')) {
+    if (
+      url.startsWith('http://localhost:') ||
+      url.startsWith('http://127.0.0.1:') ||
+      url.startsWith('file://') ||
+      url.startsWith('r34v-media://')
+    ) {
       return { blocked: false, domain: '', reason: '' };
     }
     return isBlockedAdUrl(url);
@@ -75,26 +79,26 @@ export class AdShieldService {
     this.record(url, domain, 'disallowed navigation', 'navigation');
   }
 
-  private async loadEngineInBackground(): Promise<void> {
-    if (this.blocker || this.blockerLoading) return;
-    this.blockerLoading = true;
+  /**
+   * Loads and caches EasyList/EasyPrivacy off the main Electron UI thread inside bgWorker.
+   * Should be deferred until after the initial main window has finished rendering.
+   */
+  async startEngineLoad(): Promise<void> {
+    if (this.engineReady || this.engineLoading) return;
+    this.engineLoading = true;
     try {
-      await fsp.mkdir(this.cacheDir, { recursive: true });
       const cachePath = path.join(this.cacheDir, 'adblocker-engine.bin');
-      this.blocker = await ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, {
-        path: cachePath,
-        read: fsp.readFile,
-        write: fsp.writeFile,
-      });
+      const res = await initAdblockEngineInWorker(cachePath);
+      this.engineReady = Boolean(res?.ready);
       this.onUpdate?.(this.getStats());
     } catch {
-      // Custom domain blocklist remains active without remote list
+      // Custom blocklist remains active even if worker list load fails
     } finally {
-      this.blockerLoading = false;
+      this.engineLoading = false;
     }
   }
 
-  attachToSession(sess: Session, getCookieHeader?: () => Promise<string>): void {
+  attachToSession(sess: Session, getCookieHeaderSync?: () => string): void {
     if (this.attachedSessions.has(sess)) return;
     this.attachedSessions.add(sess);
 
@@ -103,7 +107,12 @@ export class AdShieldService {
         callback({ cancel: false });
         return;
       }
-      if (details.url.startsWith('http://localhost:') || details.url.startsWith('http://127.0.0.1:')) {
+      if (
+        details.url.startsWith('http://localhost:') ||
+        details.url.startsWith('http://127.0.0.1:') ||
+        details.url.startsWith('file://') ||
+        details.url.startsWith('r34v-media://')
+      ) {
         callback({ cancel: false });
         return;
       }
@@ -115,14 +124,15 @@ export class AdShieldService {
         return;
       }
 
-      if (this.blocker) {
-        try {
-          const req = Request.fromRawDetails({
-            url: details.url,
-            sourceUrl: details.referrer || '',
-            type: details.resourceType,
-          });
-          if (this.blocker.match(req).match) {
+      // Skip worker EasyList IPC for first-party site & CDN media hosts already vetted above
+      if (needsRule34Referer(details.url) || !this.engineReady) {
+        callback({ cancel: false });
+        return;
+      }
+
+      void matchAdblockInWorker(details.url, details.referrer || '', details.resourceType)
+        .then((res) => {
+          if (res.match) {
             let domain = '';
             try {
               domain = new URL(details.url).hostname;
@@ -131,19 +141,18 @@ export class AdShieldService {
             }
             this.record(details.url, domain, 'easylist', 'request');
             callback({ cancel: true });
-            return;
+          } else {
+            callback({ cancel: false });
           }
-        } catch {
-          // ignore parser error
-        }
-      }
-
-      callback({ cancel: false });
+        })
+        .catch(() => {
+          callback({ cancel: false });
+        });
     });
 
     sess.webRequest.onBeforeSendHeaders(
       { urls: ['https://*.rule34video.com/*', 'https://rule34video.com/*', 'https://*.boomio-cdn.com/*'] },
-      async (details, callback) => {
+      (details, callback) => {
         const headers = { ...details.requestHeaders };
         if (needsRule34Referer(details.url)) {
           if (!headers['Referer'] && !headers['referer']) {
@@ -151,19 +160,13 @@ export class AdShieldService {
           }
           headers['User-Agent'] = R34V_USER_AGENT;
         }
-        if (getCookieHeader && !headers['Cookie'] && !headers['cookie']) {
-          try {
-            const cookie = await getCookieHeader();
-            if (cookie) headers['Cookie'] = cookie;
-          } catch {
-            // ignore
-          }
+        if (getCookieHeaderSync && !headers['Cookie'] && !headers['cookie']) {
+          const cookie = getCookieHeaderSync();
+          if (cookie) headers['Cookie'] = cookie;
         }
         callback({ requestHeaders: headers });
       }
     );
-
-    void this.loadEngineInBackground();
   }
 
   guardBrowserWindow(win: BrowserWindow): void {
@@ -183,7 +186,7 @@ export class AdShieldService {
   getStats(): AdBlockStats {
     return {
       enabled: this.enabled,
-      engineReady: Boolean(this.blocker),
+      engineReady: this.engineReady,
       blockedRequests: this.blockedRequests,
       blockedPopups: this.blockedPopups,
       blockedNavigations: this.blockedNavigations,

@@ -1,6 +1,6 @@
 import { R34V_BASE_URL } from '../../shared/adblockRules';
 import { buildServerSkipItems } from '../../shared/hardFilter';
-import { buildFeedUrl } from '../../shared/r34vParser';
+import { buildFeedUrl } from '../../shared/urlHelpers';
 import type {
   AutocompleteSuggestion,
   CatalogQuery,
@@ -58,6 +58,7 @@ export class R34VClient {
     const sess = this.auth.getSession();
     const res = await sess.fetch(url, {
       ...init,
+      signal: init?.signal ?? AbortSignal.timeout(20_000),
       headers: {
         'User-Agent': R34V_USER_AGENT,
         'Accept-Language': 'en-US,en;q=0.9',
@@ -78,6 +79,7 @@ export class R34VClient {
       const res = await sess.fetch(url, {
         method: 'HEAD',
         redirect: 'follow',
+        signal: AbortSignal.timeout(15_000),
         headers: {
           'User-Agent': R34V_USER_AGENT,
           Referer: `${R34V_BASE_URL}/`,

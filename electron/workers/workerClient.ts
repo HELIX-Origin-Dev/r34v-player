@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type {
@@ -22,6 +21,7 @@ interface WorkerResponse {
 interface PendingCall {
   resolve: (value: unknown) => void;
   reject: (err: Error) => void;
+  timer: NodeJS.Timeout;
 }
 
 let workerInstance: Worker | null = null;
@@ -32,8 +32,7 @@ let shuttingDown = false;
 function resolveWorkerEntry(): string {
   const standard = path.join(__dirname, 'bgWorker.js');
   if (standard.includes('app.asar') && !standard.includes('app.asar.unpacked')) {
-    const unpacked = standard.replace('app.asar', 'app.asar.unpacked');
-    if (fs.existsSync(unpacked)) return unpacked;
+    return standard.replace('app.asar', 'app.asar.unpacked');
   }
   return standard;
 }
@@ -48,6 +47,7 @@ function getWorker(): Worker {
   worker.on('message', (msg: WorkerResponse) => {
     const waiter = pending.get(msg.id);
     if (!waiter) return;
+    clearTimeout(waiter.timer);
     pending.delete(msg.id);
     if (msg.ok) waiter.resolve(msg.result);
     else waiter.reject(new Error(msg.error || 'Background worker task failed'));
@@ -55,6 +55,7 @@ function getWorker(): Worker {
 
   const rejectAll = (reason: Error) => {
     for (const [id, waiter] of pending) {
+      clearTimeout(waiter.timer);
       pending.delete(id);
       waiter.reject(reason);
     }
@@ -76,16 +77,25 @@ function getWorker(): Worker {
   return worker;
 }
 
-function callWorker<T>(op: BgWorkerRequest['op'], payload: unknown): Promise<T> {
+function callWorker<T>(op: BgWorkerRequest['op'], payload: unknown, timeoutMs = 30_000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const id = nextRequestId++;
+    const timer = setTimeout(() => {
+      const waiter = pending.get(id);
+      if (!waiter) return;
+      pending.delete(id);
+      waiter.reject(new Error(`Background worker timeout (${op} after ${timeoutMs}ms)`));
+    }, timeoutMs);
+
     pending.set(id, {
       resolve: resolve as (v: unknown) => void,
       reject,
+      timer,
     });
     try {
       getWorker().postMessage({ id, op, payload });
     } catch (err) {
+      clearTimeout(timer);
       pending.delete(id);
       reject(err instanceof Error ? err : new Error(String(err)));
     }
@@ -144,8 +154,24 @@ export function parsePlaylistsInWorker(html: string): Promise<PlaylistSummary[]>
   return callWorker<PlaylistSummary[]>('parsePlaylistsHtml', { html });
 }
 
+export function parseLoginFormInWorker(html: string): Promise<{ csrfToken: string; hasCaptcha: boolean }> {
+  return callWorker<{ csrfToken: string; hasCaptcha: boolean }>('parseLoginFormHtml', { html });
+}
+
 export function deleteOwnedFilesInWorker(ownedRoot: string, filePaths: string[]): Promise<number> {
   return callWorker<number>('deleteOwnedFiles', { ownedRoot, filePaths });
+}
+
+export function initAdblockEngineInWorker(cachePath: string): Promise<{ ready: boolean }> {
+  return callWorker<{ ready: boolean }>('initAdblockEngine', { cachePath }, 45_000);
+}
+
+export function matchAdblockInWorker(
+  url: string,
+  sourceUrl: string,
+  type: string
+): Promise<{ match: boolean }> {
+  return callWorker<{ match: boolean }>('matchAdblockUrl', { url, sourceUrl, type }, 150);
 }
 
 export async function shutdownBgWorker(): Promise<void> {

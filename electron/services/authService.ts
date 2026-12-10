@@ -2,8 +2,9 @@ import { BrowserWindow, safeStorage, session } from 'electron';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { R34V_BASE_URL } from '../../shared/adblockRules';
-import { isVerificationChallengeHtml, parseLoginForm } from '../../shared/r34vParser';
+import { isVerificationChallengeHtml } from '../../shared/urlHelpers';
 import type { AccountFilters, AuthState, R34VUserProfile } from '../../shared/types';
+import { parseLoginFormInWorker } from '../workers/workerClient';
 import type { AdShieldService } from './adblocker';
 
 export const R34V_PARTITION = 'persist:r34v';
@@ -27,6 +28,10 @@ export class AuthService {
   private adShield: AdShieldService;
   private appIcon?: string;
   private vaultHint: VaultData = {};
+  private cachedCookieHeader = '';
+  private sessionGuarded = false;
+  private bgInitStarted = false;
+  private vaultLoadPromise: Promise<void> | null = null;
   private user: R34VUserProfile | null = null;
   private accountFilters: AccountFilters = { ...EMPTY_FILTERS };
   private verificationRequired = false;
@@ -42,20 +47,59 @@ export class AuthService {
     this.adShield = adShield;
     this.appIcon = appIcon;
     this.onStateChanged = onStateChanged;
-    void this.loadVaultHint();
   }
 
   setAppIcon(iconPath?: string): void {
     this.appIcon = iconPath;
   }
 
+  initBackground(): void {
+    if (this.bgInitStarted) return;
+    this.bgInitStarted = true;
+    this.getSession();
+    void this.ensureVaultLoaded();
+    void this.refreshCookieCache();
+    void this.refreshState();
+  }
+
   getSession() {
-    return session.fromPartition(R34V_PARTITION);
+    const sess = session.fromPartition(R34V_PARTITION);
+    if (!this.sessionGuarded) {
+      this.sessionGuarded = true;
+      sess.setPermissionRequestHandler((_wc, _perm, callback) => callback(false));
+      sess.setPermissionCheckHandler(() => false);
+      this.adShield.attachToSession(sess, () => this.getCookieHeaderSync());
+      sess.cookies.on('changed', () => {
+        void this.refreshCookieCache();
+      });
+    }
+    return sess;
+  }
+
+  private ensureVaultLoaded(): Promise<void> {
+    if (!this.vaultLoadPromise) {
+      this.vaultLoadPromise = this.loadVaultHint();
+    }
+    return this.vaultLoadPromise;
+  }
+
+  getCookieHeaderSync(): string {
+    return this.cachedCookieHeader;
+  }
+
+  async refreshCookieCache(): Promise<string> {
+    try {
+      const cookies = await this.getSession().cookies.get({ url: R34V_BASE_URL });
+      this.cachedCookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+    } catch {
+      // ignore transient cookie read failures
+    }
+    return this.cachedCookieHeader;
   }
 
   async getCookieHeader(): Promise<string> {
-    const cookies = await this.getSession().cookies.get({ url: R34V_BASE_URL });
-    return cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+    if (this.cachedCookieHeader) return this.cachedCookieHeader;
+    return this.refreshCookieCache();
   }
 
   private async loadVaultHint(): Promise<void> {
@@ -107,9 +151,10 @@ export class AuthService {
 
   private async fetchWithSession(url: string, init?: RequestInit): Promise<Response> {
     const sess = this.getSession();
-    this.adShield.attachToSession(sess, () => this.getCookieHeader());
+    this.adShield.attachToSession(sess, () => this.getCookieHeaderSync());
     return sess.fetch(url, {
       ...init,
+      signal: init?.signal ?? AbortSignal.timeout(20_000),
       headers: {
         'User-Agent': R34V_USER_AGENT,
         'Accept-Language': 'en-US,en;q=0.9',
@@ -210,7 +255,7 @@ export class AuthService {
       throw new Error('Browser verification required. Please use Safe Browser Sign-In.');
     }
 
-    const { csrfToken, hasCaptcha } = parseLoginForm(loginHtml);
+    const { csrfToken, hasCaptcha } = await parseLoginFormInWorker(loginHtml);
     if (hasCaptcha) {
       throw new Error('Login form requires captcha verification. Please use Safe Browser Sign-In.');
     }
@@ -252,6 +297,7 @@ export class AuthService {
     }
 
     this.saveVaultHint({ lastUsername: cleanUser });
+    await this.refreshCookieCache();
     const nextState = await this.refreshState();
     if (!nextState.isAuthenticated) {
       throw new Error('Login did not establish an active session. Try Safe Browser Sign-In.');
@@ -266,6 +312,7 @@ export class AuthService {
       // ignore network errors during logout
     }
     await this.getSession().clearStorageData({ storages: ['cookies'] });
+    this.cachedCookieHeader = '';
     this.user = null;
     this.accountFilters = { ...EMPTY_FILTERS };
     this.emitState();
@@ -274,7 +321,7 @@ export class AuthService {
 
   async openAuthWindow(parent: BrowserWindow | null): Promise<AuthState> {
     const sess = this.getSession();
-    this.adShield.attachToSession(sess, () => this.getCookieHeader());
+    this.adShield.attachToSession(sess, () => this.getCookieHeaderSync());
 
     await new Promise<void>((resolve) => {
       const win = new BrowserWindow({
@@ -291,6 +338,7 @@ export class AuthService {
           contextIsolation: true,
           nodeIntegration: false,
           sandbox: true,
+          webSecurity: true,
         },
       });
 
@@ -335,6 +383,7 @@ export class AuthService {
       void win.loadURL(`${R34V_BASE_URL}/login/`);
     });
 
+    await this.refreshCookieCache();
     return this.refreshState();
   }
 }

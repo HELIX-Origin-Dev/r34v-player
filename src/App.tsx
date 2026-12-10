@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppProvider, useApp } from '@/context/AppContext';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AuthModal } from '@/components/auth/AuthModal';
 import { MobileNav } from '@/components/layout/MobileNav';
 import { Sidebar } from '@/components/layout/Sidebar';
@@ -69,7 +70,9 @@ const Shell: React.FC = () => {
 };
 
 export const App: React.FC = () => (
-  <AppProvider>
-    <Shell />
-  </AppProvider>
+  <ErrorBoundary>
+    <AppProvider>
+      <Shell />
+    </AppProvider>
+  </ErrorBoundary>
 );

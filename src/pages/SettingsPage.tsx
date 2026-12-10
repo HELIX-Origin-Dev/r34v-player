@@ -13,6 +13,7 @@ const Toggle: React.FC<{ on: boolean; onClick: () => void }> = ({ on, onClick })
 export const SettingsPage: React.FC = () => {
   const { api, settings, updateSettings, adblockStats, notify } = useApp();
   const [pin, setPin] = useState('');
+  const [pinSaving, setPinSaving] = useState(false);
 
   return (
     <div className={styles.page}>
@@ -86,11 +87,21 @@ export const SettingsPage: React.FC = () => {
             className={styles.toolbar}
             onSubmit={async (e) => {
               e.preventDefault();
-              await api.setPrivacyPin(pin || null);
-              const s = await api.getSettings();
-              await updateSettings({ privacyPinEnabled: s.privacyPinEnabled });
-              notify(pin ? 'PIN saved' : 'PIN removed', 'success');
-              setPin('');
+              if (pinSaving) return;
+              const clean = pin.trim();
+              if (!clean && !settings.privacyPinEnabled) return;
+              setPinSaving(true);
+              try {
+                await api.setPrivacyPin(clean || null);
+                const s = await api.getSettings();
+                await updateSettings({ privacyPinEnabled: s.privacyPinEnabled });
+                notify(clean ? 'Launch PIN saved' : 'Launch PIN removed', 'success');
+                setPin('');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Failed to update Launch PIN', 'error');
+              } finally {
+                setPinSaving(false);
+              }
             }}
           >
             <input
@@ -101,8 +112,12 @@ export const SettingsPage: React.FC = () => {
               value={pin}
               onChange={(e) => setPin(e.target.value)}
             />
-            <button type="submit" className={styles.btn}>
-              {pin ? 'Set PIN' : 'Remove PIN'}
+            <button
+              type="submit"
+              className={styles.btn}
+              disabled={pinSaving || (!pin.trim() && !settings.privacyPinEnabled)}
+            >
+              {pinSaving ? 'Saving...' : pin.trim() ? 'Set PIN' : 'Remove PIN'}
             </button>
           </form>
         </div>
