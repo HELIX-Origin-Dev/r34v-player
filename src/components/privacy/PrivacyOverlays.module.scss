@@ -1,0 +1,118 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.pinOverlay {
+  position: fixed;
+  inset: 0;
+  background: $bg-app;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.pinCard {
+  @include card-surface;
+  width: 100%;
+  max-width: 340px;
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  box-shadow: $shadow-lg;
+
+  h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+
+  p {
+    margin: 0;
+    font-size: 13px;
+    color: $text-secondary;
+  }
+
+  input {
+    width: 100%;
+    text-align: center;
+    letter-spacing: 0.25em;
+    font-size: 18px;
+    padding: 10px 14px;
+    border-radius: $radius-sm;
+    border: 1px solid $border-default;
+    background: $bg-input;
+    outline: none;
+
+    &:focus {
+      border-color: $accent-border;
+    }
+  }
+}
+
+.unlockBtn {
+  @include btn-primary;
+  width: 100%;
+  padding: 10px;
+}
+
+.err {
+  font-size: 12px;
+  color: #fca5a5;
+}
+
+.bossOverlay {
+  position: fixed;
+  inset: 0;
+  background: #0f172a;
+  color: #e2e8f0;
+  z-index: 190;
+  display: flex;
+  flex-direction: column;
+  padding: 28px;
+  gap: 18px;
+}
+
+.bossHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 12px;
+
+  h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  button {
+    @include btn-base;
+    font-size: 12px;
+  }
+}
+
+.bossGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.bossCard {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 16px;
+
+  div:first-child {
+    font-size: 12px;
+    color: #94a3b8;
+  }
+  div:last-child {
+    font-size: 22px;
+    font-weight: 700;
+    margin-top: 6px;
+  }
+}

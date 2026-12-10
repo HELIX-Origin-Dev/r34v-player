@@ -1,0 +1,82 @@
+@use 'tokens' as *;
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: $bg-app;
+  color: $text-primary;
+  font-family: $font-sans;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.25);
+  }
+}
+
+:root[data-accent='sky'] {
+  --r34v-accent: #38bdf8;
+  --r34v-accent-hover: #60cdfc;
+  --r34v-accent-muted: rgba(56, 189, 248, 0.16);
+  --r34v-accent-border: rgba(56, 189, 248, 0.45);
+}
+
+:root[data-accent='indigo'] {
+  --r34v-accent: #818cf8;
+  --r34v-accent-hover: #9ca5fb;
+  --r34v-accent-muted: rgba(129, 140, 248, 0.16);
+  --r34v-accent-border: rgba(129, 140, 248, 0.45);
+}
+
+:root[data-accent='crimson'] {
+  --r34v-accent: #f43f5e;
+  --r34v-accent-hover: #fb5b77;
+  --r34v-accent-muted: rgba(244, 63, 94, 0.16);
+  --r34v-accent-border: rgba(244, 63, 94, 0.45);
+}
+
+:root[data-accent='emerald'] {
+  --r34v-accent: #22c55e;
+  --r34v-accent-hover: #4ade80;
+  --r34v-accent-muted: rgba(34, 197, 94, 0.16);
+  --r34v-accent-border: rgba(34, 197, 94, 0.45);
+}

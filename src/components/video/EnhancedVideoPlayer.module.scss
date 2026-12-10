@@ -1,0 +1,301 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.playerRoot {
+  position: relative;
+  width: 100%;
+  background: #05070c;
+  border-radius: $radius-md;
+  overflow: hidden;
+  border: 1px solid $border-default;
+  aspect-ratio: 16 / 9;
+  user-select: none;
+
+  &.theater {
+    width: 100%;
+    height: min(78vh, calc(100vh - 130px));
+    max-height: 78vh;
+    aspect-ratio: auto;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    background: #000;
+  }
+
+  &:fullscreen,
+  &:-webkit-full-screen,
+  &.fullscreen {
+    width: 100vw;
+    height: 100vh;
+    max-height: 100vh;
+    aspect-ratio: auto;
+    border-radius: 0;
+    border: none;
+    background: #000;
+  }
+}
+
+.video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  background: #000;
+}
+
+.centerPlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.centerIcon {
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: rgba(9, 11, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: $text-primary;
+  backdrop-filter: blur(6px);
+}
+
+.controlsOverlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 28px 14px 10px;
+  background: linear-gradient(to top, rgba(6, 8, 14, 0.94) 0%, rgba(6, 8, 14, 0.65) 55%, transparent 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: opacity $transition-fast;
+
+  &.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.scrubWrap {
+  position: relative;
+  width: 100%;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.scrubTrack {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  overflow: visible;
+  transition: height 120ms ease;
+
+  .scrubWrap:hover & {
+    height: 8px;
+  }
+}
+
+.scrubBuffered {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+}
+
+.scrubProgress {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: $accent;
+  border-radius: 999px;
+}
+
+.abRange {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  background: rgba(244, 63, 94, 0.45);
+  border-left: 2px solid $crimson;
+  border-right: 2px solid $crimson;
+  pointer-events: none;
+}
+
+.previewTooltip {
+  position: absolute;
+  bottom: 24px;
+  transform: translateX(-50%);
+  background: rgba(9, 11, 18, 0.96);
+  border: 1px solid $border-strong;
+  border-radius: $radius-sm;
+  padding: 4px;
+  box-shadow: $shadow-md;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+
+  img {
+    width: 168px;
+    height: 94px;
+    object-fit: cover;
+    border-radius: 4px;
+    display: block;
+  }
+
+  span {
+    font-size: 11px;
+    font-family: $font-mono;
+    color: $text-primary;
+  }
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.leftControls,
+.rightControls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ctrlBtn {
+  border: none;
+  background: transparent;
+  color: $text-primary;
+  padding: 5px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  &.active {
+    color: $accent;
+    background: $accent-muted;
+  }
+}
+
+.timeText {
+  font-family: $font-mono;
+  font-size: 12px;
+  color: $text-secondary;
+  margin: 0 4px;
+}
+
+.volumeRange {
+  width: 74px;
+  accent-color: $accent;
+  cursor: pointer;
+}
+
+.select {
+  background: rgba(19, 22, 39, 0.92);
+  border: 1px solid $border-default;
+  border-radius: 6px;
+  color: $text-primary;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 6px;
+  cursor: pointer;
+  outline: none;
+}
+
+.abPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  padding: 2px 5px;
+  font-size: 11px;
+}
+
+.abBtn {
+  border: none;
+  background: transparent;
+  color: $text-secondary;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover {
+    color: $text-primary;
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  &.set {
+    color: $crimson;
+  }
+}
+
+.errorBox {
+  position: absolute;
+  inset: 0;
+  background: rgba(9, 11, 18, 0.9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+
+  p {
+    margin: 0;
+    color: #fca5a5;
+    font-size: 13px;
+  }
+
+  button {
+    @include btn-primary;
+  }
+}
+
+.bufferingBadge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 3px solid rgba(255, 255, 255, 0.2);
+  border-top-color: $accent;
+  animation: r34v-spin 0.8s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes r34v-spin {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}

@@ -1,0 +1,83 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import type { TaxonomyResult } from '@shared/types';
+import { useApp } from '@/context/AppContext';
+import { Pager } from '@/components/video/VideoGrid';
+import styles from './Pages.module.scss';
+
+const TITLES = { categories: 'Categories', tags: 'Tags', models: 'Artists & Models' } as const;
+
+export const TaxonomiesPage: React.FC = () => {
+  const { api, route, navigate } = useApp();
+  const kind = route.taxonomyKind || 'categories';
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<TaxonomyResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [filter, setFilter] = useState('');
+
+  useEffect(() => {
+    setPage(1);
+    setFilter('');
+  }, [kind]);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    void api
+      .getTaxonomies(kind, page)
+      .then((res) => alive && setData(res))
+      .catch(() => alive && setData(null))
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [api, kind, page]);
+
+  const items = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    return (data?.items || []).filter((i) => !q || i.name.toLowerCase().includes(q));
+  }, [data, filter]);
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.pageHeader}>
+        <h1>{TITLES[kind]}</h1>
+        <input
+          className={styles.input}
+          placeholder="Filter this page…"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      </div>
+
+      {loading && <div className={styles.loading}>Loading…</div>}
+      {!loading && items.length === 0 && <div className={styles.empty}>Nothing found.</div>}
+
+      <div className={styles.taxGrid}>
+        {items.map((item) => (
+          <button
+            key={item.slug}
+            type="button"
+            className={styles.taxItem}
+            onClick={() =>
+              navigate({
+                page: 'catalog',
+                feed: 'latest',
+                taxonomyKind: kind,
+                taxonomySlug: item.slug,
+                filterLabel: item.name,
+              })
+            }
+          >
+            <span className={styles.name}>{item.name}</span>
+            <span className={styles.count}>
+              {item.videoCount !== undefined ? `${item.videoCount.toLocaleString()} videos` : ''}
+              {item.ratingPct !== undefined ? ` ${item.ratingPct}%` : ''}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {data && <Pager pagination={data.pagination} onPage={setPage} />}
+    </div>
+  );
+};

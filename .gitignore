@@ -1,0 +1,60 @@
+# Local untracked site research, handoff & one-time init helpers
+research/
+HANDOFF.md
+init-repo.bat
+
+# Dependencies
+node_modules/
+
+# Build & packaging outputs
+dist/
+dist-electron/
+out/
+/release/
+book/
+mermaid.min.js
+mermaid-init.js
+*.tsbuildinfo
+coverage/
+
+# Android Capacitor generated/build outputs
+android/.gradle/
+android/.idea/
+android/*.iml
+android/app/*.iml
+android/build/
+android/app/build/
+android/app/release/
+android/local.properties
+android/app/src/main/assets/public/
+android/capacitor-cordova-android-plugins/
+
+# Secrets, environment files & signing material (never commit)
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.cer
+*.key
+*.jks
+*.keystore
+*.mobileprovision
+
+# Logs, editor & OS artifacts
+logs/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+
+# Local runtime cache / user data during dev
+.cache/
+userData/
+*.part

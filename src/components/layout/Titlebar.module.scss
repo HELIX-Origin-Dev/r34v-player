@@ -1,0 +1,198 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/mixins' as *;
+
+.titlebar {
+  height: $titlebar-height;
+  background: $bg-surface;
+  border-bottom: 1px solid $border-subtle;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  gap: 12px;
+  -webkit-app-region: drag;
+  user-select: none;
+  flex-shrink: 0;
+  z-index: 40;
+}
+
+.left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 170px;
+  -webkit-app-region: no-drag;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+
+  img {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+  }
+}
+
+.iconBtn {
+  @include btn-base;
+  padding: 6px 8px;
+  border-color: transparent;
+  background: transparent;
+  color: $text-secondary;
+
+  &:hover:not(:disabled) {
+    color: $text-primary;
+    background: $bg-card-hover;
+  }
+
+  &.active {
+    color: $accent;
+    background: $accent-muted;
+  }
+}
+
+.searchWrap {
+  position: relative;
+  flex: 1;
+  max-width: 480px;
+  -webkit-app-region: no-drag;
+}
+
+.searchForm {
+  display: flex;
+  align-items: center;
+  background: $bg-input;
+  border: 1px solid $border-default;
+  border-radius: $radius-pill;
+  padding: 0 12px;
+  height: 32px;
+  gap: 8px;
+
+  &:focus-within {
+    border-color: $accent-border;
+  }
+
+  input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    font-size: 13px;
+    color: $text-primary;
+
+    &::placeholder {
+      color: $text-muted;
+    }
+  }
+}
+
+.dropdown {
+  position: absolute;
+  top: 38px;
+  left: 0;
+  right: 0;
+  background: $bg-elevated;
+  border: 1px solid $border-default;
+  border-radius: $radius-md;
+  box-shadow: $shadow-lg;
+  max-height: 320px;
+  overflow-y: auto;
+  z-index: 60;
+  padding: 4px;
+}
+
+.suggItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  border-radius: $radius-xs;
+  cursor: pointer;
+  text-align: left;
+  font-size: 13px;
+
+  &:hover {
+    background: $bg-card-hover;
+  }
+}
+
+.suggKind {
+  font-size: 11px;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: $radius-pill;
+  background: $accent-muted;
+  color: $accent;
+  font-weight: 600;
+}
+
+.right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  -webkit-app-region: no-drag;
+}
+
+.accountPill {
+  @include btn-base;
+  padding: 5px 10px;
+  border-radius: $radius-pill;
+  font-size: 12px;
+  max-width: 160px;
+
+  span {
+    @include truncate;
+  }
+}
+
+.winControls {
+  display: flex;
+  align-items: center;
+  margin-left: 6px;
+  gap: 2px;
+}
+
+.winBtn {
+  width: 32px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: $text-secondary;
+  border-radius: $radius-xs;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+
+  &:hover {
+    background: $bg-card-hover;
+    color: $text-primary;
+  }
+
+  &.close:hover {
+    background: $danger;
+    color: #fff;
+  }
+}
+
+@media (max-width: 760px) {
+  .left {
+    min-width: auto;
+  }
+  .brand span {
+    display: none;
+  }
+  .winControls {
+    display: none;
+  }
+}
