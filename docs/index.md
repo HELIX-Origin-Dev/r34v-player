@@ -9,17 +9,6 @@
 
 Welcome to the official documentation for **R34V Player**, an ad-free cross-platform desktop (**Windows**, **macOS**, **Linux**) and mobile (**Android**) client for **[rule34video.com](https://rule34video.com/)** built by **HELIX Origin**.
 
-## Preview
-
-![R34V Player — Discover Catalog (SFW Blur Enabled)](./images/preview-discover-sfw.jpg)
-
-<details>
-<summary><strong>Show unblurred preview (NSFW 18+ video thumbnails)</strong></summary>
-
-![R34V Player — Discover Catalog (Full Artwork)](./images/preview-discover-full.jpg)
-
-</details>
-
 ## Highlights
 
 - **Built-In AdShield:** Blocks first-party VAST pre-rolls, banner/popunder scripts, third-party adult ad networks (`@ghostery/adblocker-electron` EasyList + EasyPrivacy on desktop; native WebView request guard on Android), and hard-denies popups.

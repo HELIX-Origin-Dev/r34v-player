@@ -21,21 +21,6 @@ Ad-free cross-platform desktop & Android client with an enhanced HTML5 video pla
 
 > **18+ Content & Affiliation Notice:** R34V Player is an independent, unofficial client for `rule34video.com` (an adult website). It is not affiliated with, endorsed by, or maintained by rule34video.com. Intended strictly for adults (`18+`) in jurisdictions where such content is legal.
 
-## Preview
-
-**Safe-for-Work Blur Mode (Default):**
-
-![R34V Player Discover View (SFW Blur Enabled)](./docs/images/preview-discover-sfw.jpg)
-
-<details>
-<summary>Show Unblurred Desktop Preview (18+ NSFW)</summary>
-
-<p align="center">
-  <img src="./docs/images/preview-discover-full.jpg" alt="R34V Player Discover View (Unblurred)" width="100%" />
-</p>
-
-</details>
-
 ---
 
 ## Core Capabilities
