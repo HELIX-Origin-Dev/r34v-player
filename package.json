@@ -40,7 +40,8 @@
     "assets::icons": "node scripts/assets/generate-icons.mjs",
     "assets::installer": "node scripts/assets/generate-installer-art.mjs",
     "assets::social": "node scripts/assets/generate-social-preview.mjs",
-    "clean::dist": "node scripts/clean/dist.mjs"
+    "clean::dist": "node scripts/clean/dist.mjs",
+    "assets::banners": "node scripts/assets/generate-banners.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.1",
