@@ -14,7 +14,15 @@ const BRAND_SOCIAL_DIR = path.join(ROOT_DIR, '.github', 'branding', 'social');
 const SOURCE_SVG = path.join(BUILD_ICONS_DIR, 'icon.svg');
 const MASTER_PNG = path.join(BUILD_ICONS_DIR, 'icon-1024.png');
 
-const ALL_SIZES = [16, 24, 32, 48, 64, 96, 128, 180, 192, 256, 384, 400, 512, 1024];
+const ALL_SIZES = [16, 24, 32, 48, 64, 72, 96, 128, 144, 180, 192, 256, 384, 400, 512, 1024];
+// Android launcher densities (mdpi..xxxhdpi) synced into android/ mipmaps below.
+const ANDROID_MIPMAPS = [
+  { density: 'mdpi', size: 48 },
+  { density: 'hdpi', size: 72 },
+  { density: 'xhdpi', size: 96 },
+  { density: 'xxhdpi', size: 144 },
+  { density: 'xxxhdpi', size: 192 },
+];
 const BRAND_PNG_SIZES = [16, 24, 32, 48, 64, 96, 128, 180, 192, 256, 384, 512, 1024];
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
 
@@ -74,25 +82,29 @@ function New-RoundedRectPath([float]$x, [float]$y, [float]$w, [float]$h, [float]
 }
 
 $rectPath = New-RoundedRectPath 40 40 944 944 220
+# Org-standard frame brushes (see scripts/assets/standardize-master-border.mjs
+# in the other HELIX repos): full-frame Rectangle at 45 degrees. A shorter
+# PointF->PointF gradient vector tiles/wraps outside its endpoints, which
+# showed up as magenta/cyan discontinuities at the border corners.
 $bgBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-  (New-Object System.Drawing.PointF(40, 40)),
-  (New-Object System.Drawing.PointF(984, 984)),
-  [System.Drawing.Color]::FromArgb(255, 19, 22, 39),
-  [System.Drawing.Color]::FromArgb(255, 9, 11, 18)
+  (New-Object System.Drawing.Rectangle(40, 40, 944, 944)),
+  [System.Drawing.Color]::FromArgb(19, 22, 39),
+  [System.Drawing.Color]::FromArgb(9, 11, 18),
+  45
 )
 $g.FillPath($bgBrush, $rectPath)
 
 $accentBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-  (New-Object System.Drawing.PointF(160, 160)),
-  (New-Object System.Drawing.PointF(864, 864)),
-  [System.Drawing.Color]::FromArgb(255, 56, 189, 248),
-  [System.Drawing.Color]::FromArgb(255, 244, 63, 94)
+  (New-Object System.Drawing.Rectangle(40, 40, 944, 944)),
+  [System.Drawing.Color]::FromArgb(56, 189, 248),
+  [System.Drawing.Color]::FromArgb(244, 63, 94),
+  45
 )
 $blend = New-Object System.Drawing.Drawing2D.ColorBlend(3)
 $blend.Colors = @(
-  [System.Drawing.Color]::FromArgb(255, 56, 189, 248),
-  [System.Drawing.Color]::FromArgb(255, 129, 140, 248),
-  [System.Drawing.Color]::FromArgb(255, 244, 63, 94)
+  [System.Drawing.Color]::FromArgb(56, 189, 248),
+  [System.Drawing.Color]::FromArgb(129, 140, 248),
+  [System.Drawing.Color]::FromArgb(244, 63, 94)
 )
 $blend.Positions = @(0.0, 0.52, 1.0)
 $accentBrush.InterpolationColors = $blend
@@ -274,4 +286,18 @@ runScript('Assets :: Generate Multi-OS Brand Icons', async () => {
   fs.copyFileSync(path.join(PNG_OUT_DIR, '32x32.png'), path.join(DOCS_THEME_DIR, 'favicon.png'));
   fs.copyFileSync(SOURCE_SVG, path.join(DOCS_THEME_DIR, 'favicon.svg'));
   log.ok('Wrote mdBook docs favicons to theme/');
+
+  // Android launcher mipmaps (all three variants use the full master icon)
+  const androidResDir = path.join(ROOT_DIR, 'android', 'app', 'src', 'main', 'res');
+  if (fs.existsSync(androidResDir)) {
+    for (const { density, size } of ANDROID_MIPMAPS) {
+      const mipmapDir = path.join(androidResDir, `mipmap-${density}`);
+      if (!fs.existsSync(mipmapDir)) continue;
+      const srcPng = path.join(PNG_OUT_DIR, `${size}x${size}.png`);
+      for (const name of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) {
+        fs.copyFileSync(srcPng, path.join(mipmapDir, name));
+      }
+    }
+    log.ok('Synced Android launcher mipmaps (mdpi..xxxhdpi)');
+  }
 });
