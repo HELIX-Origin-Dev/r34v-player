@@ -1,23 +1,30 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { TaxonomyResult } from '@shared/types';
 import { useApp } from '@/context/AppContext';
+import { useRouteScrollRestoration } from '@/components/useRouteScrollRestoration';
 import { Pager } from '@/components/video/VideoGrid';
 import styles from './Pages.module.scss';
 
 const TITLES = { categories: 'Categories', tags: 'Tags', models: 'Artists & Models' } as const;
 
 export const TaxonomiesPage: React.FC = () => {
-  const { api, route, navigate } = useApp();
+  const { api, route, navigate, getViewState, setViewState } = useApp();
   const kind = route.taxonomyKind || 'categories';
-  const [page, setPage] = useState(1);
+  const saved = getViewState(route.__uid ?? 1);
+  const [page, setPage] = useState<number>(
+    typeof saved.taxonomyPage === 'number' && saved.taxonomyPage > 0 ? saved.taxonomyPage : 1
+  );
   const [data, setData] = useState<TaxonomyResult | null>(null);
   const [loading, setLoading] = useState(false);
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState<string>(
+    typeof saved.taxonomyFilter === 'string' ? saved.taxonomyFilter : ''
+  );
 
   useEffect(() => {
-    setPage(1);
-    setFilter('');
-  }, [kind]);
+    setViewState({ taxonomyPage: page, taxonomyFilter: filter });
+  }, [page, filter, setViewState]);
+
+  useRouteScrollRestoration(data !== null);
 
   useEffect(() => {
     let alive = true;

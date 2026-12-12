@@ -63,6 +63,9 @@ const api: R34VAPI = {
 
   getAdBlockStats: () => ipcRenderer.invoke('adblock:stats'),
 
+  getFfmpegStatus: () => ipcRenderer.invoke('ffmpeg:status'),
+  downloadFfmpeg: () => ipcRenderer.invoke('ffmpeg:download'),
+
   setPrivacyPin: (pin) => ipcRenderer.invoke('privacy:setPin', pin),
   verifyPrivacyPin: (pin) => ipcRenderer.invoke('privacy:verifyPin', pin),
 
@@ -87,6 +90,7 @@ const api: R34VAPI = {
     bind<OfflineVideoItem[]>('evt:library', handlers.onOfflineLibrary);
     bind<AuthState>('evt:auth', handlers.onAuthState);
     bind<AdBlockStats>('evt:adblock', handlers.onAdBlockStats);
+    bind<import('../shared/types').ToolDownloadProgress>('evt:toolProgress', handlers.onToolDownloadProgress);
     bind<void>('evt:bossKey', () => handlers.onBossKey?.());
     bind<void>('evt:lock', () => handlers.onLock?.());
 

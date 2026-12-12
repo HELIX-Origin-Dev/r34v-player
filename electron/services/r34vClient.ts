@@ -16,42 +16,77 @@ import {
   parseTaxonomyInWorker,
   parseVideoDetailInWorker,
 } from '../workers/workerClient';
+import { PersistentCache, hashCacheKeyPart, type CacheTtl } from './apiCache';
 import { AuthService, R34V_USER_AGENT } from './authService';
 
-interface CacheEntry {
-  data: unknown;
-  expiresAt: number;
-}
+/**
+ * TTLs per resource: short memory windows for fast in-session reuse,
+ * longer disk windows so pages survive restarts without re-fetching.
+ * Verification-challenge results are never cached (see producers).
+ */
+const TTL_CATALOG: CacheTtl = { memoryTtlMs: 10 * 60_000, diskTtlMs: 2 * 60 * 60_000 };
+const TTL_DETAIL: CacheTtl = { memoryTtlMs: 15 * 60_000, diskTtlMs: 6 * 60 * 60_000 };
+const TTL_TAXONOMY: CacheTtl = { memoryTtlMs: 15 * 60_000, diskTtlMs: 24 * 60 * 60_000 };
+const TTL_ACCOUNT: CacheTtl = { memoryTtlMs: 5 * 60_000, diskTtlMs: 60 * 60_000 };
+const TTL_AUTOCOMPLETE: CacheTtl = { memoryTtlMs: 5 * 60_000, diskTtlMs: 2 * 60 * 60_000 };
 
 export class R34VClient {
   private auth: AuthService;
   private getHardFilter: () => HardFilterConfig;
-  private cache = new Map<string, CacheEntry>();
+  private cache: PersistentCache | null;
+  private inflight = new Map<string, Promise<unknown>>();
 
-  constructor(auth: AuthService, getHardFilter: () => HardFilterConfig) {
+  constructor(auth: AuthService, getHardFilter: () => HardFilterConfig, cache?: PersistentCache | null) {
     this.auth = auth;
     this.getHardFilter = getHardFilter;
+    this.cache = cache ?? null;
   }
 
-  private getCached<T>(key: string): T | null {
-    const entry = this.cache.get(key);
-    if (!entry || Date.now() > entry.expiresAt) {
-      this.cache.delete(key);
-      return null;
-    }
-    return entry.data as T;
+  /** Hash of everything that changes how results are filtered/scoped. */
+  private scopeHash(): string {
+    const state = this.auth.getState();
+    return hashCacheKeyPart(
+      JSON.stringify({
+        user: state.user?.id || 0,
+        hardFilter: this.getHardFilter(),
+        accountFilters: state.accountFilters,
+      })
+    );
   }
 
-  private setCached(key: string, data: unknown, ttlMs: number): void {
-    this.cache.set(key, { data, expiresAt: Date.now() + ttlMs });
-    if (this.cache.size > 120) {
-      const oldestKey = this.cache.keys().next().value;
-      if (oldestKey) this.cache.delete(oldestKey);
+  /**
+   * Cache-or-produce with in-flight deduplication. The producer runs the
+   * network fetch + background-worker parse; a hit skips both entirely.
+   */
+  private async cachedCall<T>(
+    key: string,
+    ttl: CacheTtl,
+    producer: () => Promise<T>,
+    shouldCache: (result: T) => boolean = () => true
+  ): Promise<T> {
+    if (this.cache) {
+      const hit = this.cache.get<T>(key);
+      if (hit !== null) return hit;
     }
+    const pending = this.inflight.get(key);
+    if (pending) return pending as Promise<T>;
+
+    const promise = (async () => {
+      const result = await producer();
+      if (this.cache && shouldCache(result)) {
+        this.cache.set(key, result, ttl);
+      }
+      return result;
+    })().finally(() => {
+      this.inflight.delete(key);
+    });
+    this.inflight.set(key, promise as Promise<unknown>);
+    return promise;
   }
 
   clearCache(): void {
-    this.cache.clear();
+    this.cache?.clear();
+    this.inflight.clear();
   }
 
   private async fetchText(url: string, init?: RequestInit): Promise<string> {
@@ -97,19 +132,22 @@ export class R34VClient {
     const serverSkip = buildServerSkipItems(hardFilter, authState.accountFilters);
     const url = buildFeedUrl(query, serverSkip);
 
-    const cacheKey = `catalog:${url}:${authState.user?.id || 0}`;
-    const cachedHtml = this.getCached<string>(cacheKey);
-    const html = cachedHtml ?? (await this.fetchText(url));
-
-    const result = await parseCatalogInWorker(html, query.page || 1, hardFilter, authState.accountFilters);
-    if (result.verificationRequired) {
-      this.auth.setVerificationRequired(true);
-      return result;
-    }
-
-    this.auth.setVerificationRequired(false);
-    if (!cachedHtml) this.setCached(cacheKey, html, 60_000);
-    return result;
+    const cacheKey = `catalog:${url}:${this.scopeHash()}`;
+    return this.cachedCall(
+      cacheKey,
+      TTL_CATALOG,
+      async () => {
+        const html = await this.fetchText(url);
+        const result = await parseCatalogInWorker(html, query.page || 1, hardFilter, authState.accountFilters);
+        if (result.verificationRequired) {
+          this.auth.setVerificationRequired(true);
+          return result;
+        }
+        this.auth.setVerificationRequired(false);
+        return result;
+      },
+      (result) => !result.verificationRequired
+    );
   }
 
   async getVideoDetail(videoUrlOrId: string | number): Promise<VideoDetail> {
@@ -118,18 +156,21 @@ export class R34VClient {
         ? `${R34V_BASE_URL}/video/${videoUrlOrId}/`
         : String(videoUrlOrId);
 
-    const html = await this.fetchText(pageUrl);
-    const hardFilter = this.getHardFilter();
-    const authState = this.auth.getState();
+    const cacheKey = `detail:${pageUrl}:${this.scopeHash()}`;
+    return this.cachedCall(cacheKey, TTL_DETAIL, async () => {
+      const html = await this.fetchText(pageUrl);
+      const hardFilter = this.getHardFilter();
+      const authState = this.auth.getState();
 
-    const parsed = await parseVideoDetailInWorker(html, pageUrl, hardFilter, authState.accountFilters);
-    if (parsed.verificationRequired || !parsed.detail) {
-      this.auth.setVerificationRequired(true);
-      throw new Error('Verification required by rule34video.com. Please complete verification.');
-    }
+      const parsed = await parseVideoDetailInWorker(html, pageUrl, hardFilter, authState.accountFilters);
+      if (parsed.verificationRequired || !parsed.detail) {
+        this.auth.setVerificationRequired(true);
+        throw new Error('Verification required by rule34video.com. Please complete verification.');
+      }
 
-    this.auth.setVerificationRequired(false);
-    return parsed.detail;
+      this.auth.setVerificationRequired(false);
+      return parsed.detail;
+    });
   }
 
   async getTaxonomies(
@@ -141,15 +182,33 @@ export class R34VClient {
     const qs = sortBy ? `?sort_by=${encodeURIComponent(sortBy)}` : '';
     const url = `${R34V_BASE_URL}/${kind}/${suffix}${qs}`;
 
-    const html = await this.fetchText(url);
-    const result = await parseTaxonomyInWorker(html, kind, page);
-    if (result.verificationRequired) {
-      this.auth.setVerificationRequired(true);
-    }
-    return result;
+    const cacheKey = `tax:${kind}:${page}:${sortBy}:${this.scopeHash()}`;
+    return this.cachedCall(
+      cacheKey,
+      TTL_TAXONOMY,
+      async () => {
+        const html = await this.fetchText(url);
+        const result = await parseTaxonomyInWorker(html, kind, page);
+        if (result.verificationRequired) {
+          this.auth.setVerificationRequired(true);
+        }
+        return result;
+      },
+      (result) => !result.verificationRequired
+    );
   }
 
-  async autocomplete(
+  autocomplete(
+    kind: 'categories' | 'tags' | 'models' | 'search',
+    term: string
+  ): Promise<AutocompleteSuggestion[]> {
+    const clean = term.trim();
+    if (clean.length < 2) return Promise.resolve([]);
+    const cacheKey = `ac:${kind}:${clean.toLowerCase()}`;
+    return this.cachedCall(cacheKey, TTL_AUTOCOMPLETE, () => this.fetchAutocomplete(kind, clean));
+  }
+
+  private async fetchAutocomplete(
     kind: 'categories' | 'tags' | 'models' | 'search',
     term: string
   ): Promise<AutocompleteSuggestion[]> {
@@ -214,19 +273,37 @@ export class R34VClient {
       history: `/my/history/${suffix}`,
       subscriptions: `/my/subscriptions/${suffix}`,
     };
-    const html = await this.fetchText(`${R34V_BASE_URL}${pathMap[tab]}`);
-    const hardFilter = this.getHardFilter();
-    const result = await parseCatalogInWorker(html, page, hardFilter, this.auth.getState().accountFilters);
-    return { ...result, title: tab };
+    const cacheKey = `account:${tab}:${page}:${this.scopeHash()}`;
+    return this.cachedCall(
+      cacheKey,
+      TTL_ACCOUNT,
+      async () => {
+        const html = await this.fetchText(`${R34V_BASE_URL}${pathMap[tab]}`);
+        const hardFilter = this.getHardFilter();
+        const result = await parseCatalogInWorker(html, page, hardFilter, this.auth.getState().accountFilters);
+        return { ...result, title: tab };
+      },
+      (result) => !result.verificationRequired
+    );
   }
 
   async getAccountPlaylists(): Promise<PlaylistSummary[]> {
-    const html = await this.fetchText(`${R34V_BASE_URL}/my/playlists/`);
-    return parsePlaylistsInWorker(html);
+    const cacheKey = `playlists:${this.scopeHash()}`;
+    return this.cachedCall(cacheKey, TTL_ACCOUNT, async () => {
+      const html = await this.fetchText(`${R34V_BASE_URL}/my/playlists/`);
+      return parsePlaylistsInWorker(html);
+    });
   }
 
   async getVideoPlaylists(videoId: number): Promise<PlaylistSummary[]> {
-    try {
+    const cacheKey = `videoplaylists:${videoId}:${this.scopeHash()}`;
+    // Empty results are not cached: the producer also returns [] on
+    // transient fetch/parse failures, which must not stick.
+    return this.cachedCall(
+      cacheKey,
+      TTL_ACCOUNT,
+      async () => {
+        try {
       const text = await this.fetchText(`${R34V_BASE_URL}/my_playlists.php?video_id=${videoId}`, {
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
       });
@@ -251,9 +328,12 @@ export class R34VClient {
           url: `${R34V_BASE_URL}/playlists/${id}/`,
         };
       });
-    } catch {
-      return [];
-    }
+        } catch {
+          return [];
+        }
+      },
+      (result) => result.length > 0
+    );
   }
 
   private async postKvsAction(params: Record<string, string | number>): Promise<{ status?: string; message?: string }> {

@@ -16,8 +16,10 @@ import { pathToFileURL } from 'node:url';
 import { isAllowedNavigationUrl } from '../shared/adblockRules';
 import type { AppSettings, CatalogQuery, HardFilterConfig, QueueItem, WatchHistoryEntry } from '../shared/types';
 import { AdShieldService } from './services/adblocker';
+import { PersistentCache } from './services/apiCache';
 import { AuthService } from './services/authService';
 import { DownloadManager } from './services/downloadManager';
+import { FfmpegService } from './services/ffmpegService';
 import { R34VClient } from './services/r34vClient';
 import { getStandardAppDirs, LocalStore } from './services/store';
 import { type PrepareStreamRequest, StreamProxyService } from './services/streamProxy';
@@ -43,6 +45,8 @@ let auth: AuthService;
 let client: R34VClient;
 let downloader: DownloadManager;
 let streamProxy: StreamProxyService;
+let apiCache: PersistentCache;
+let ffmpegService: FfmpegService;
 
 app.setName('R34V Player');
 if (process.platform === 'win32') {
@@ -404,6 +408,9 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('adblock:stats', () => adShield.getStats());
 
+  ipcMain.handle('ffmpeg:status', () => ffmpegService.getStatus());
+  ipcMain.handle('ffmpeg:download', () => ffmpegService.downloadManaged());
+
   ipcMain.handle('privacy:setPin', async (_e, pin: string | null) => {
     await store.waitForReady();
     return store.setPrivacyPin(pin);
@@ -455,8 +462,17 @@ app.whenReady().then(() => {
 
   adShield.attachToSession(session.defaultSession, getCookiesSync);
 
-  client = new R34VClient(auth, () => store.getHardFilter());
-  streamProxy = new StreamProxyService(dirs.cacheDir, auth, client);
+  apiCache = new PersistentCache(dirs.cacheDir);
+  void apiCache.init().catch(() => {});
+
+  ffmpegService = new FfmpegService(dirs.cacheDir, {
+    onProgress: (progress) => sendToRenderer('evt:toolProgress', progress),
+  });
+
+  client = new R34VClient(auth, () => store.getHardFilter(), apiCache);
+  streamProxy = new StreamProxyService(dirs.cacheDir, auth, client, ffmpegService, () =>
+    store.getSettings().ffmpegEnabled
+  );
   downloader = new DownloadManager(
     store,
     auth,
@@ -496,6 +512,7 @@ app.on('before-quit', (event) => {
   void Promise.race([
     Promise.allSettled([
       store?.flush() ?? Promise.resolve(),
+      apiCache?.flush() ?? Promise.resolve(),
       streamProxy?.cleanup() ?? Promise.resolve(),
       shutdownBgWorker(),
     ]),

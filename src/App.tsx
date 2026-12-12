@@ -21,25 +21,29 @@ import styles from './App.module.scss';
 
 const Router: React.FC = () => {
   const { route } = useApp();
+  // Keying by history-entry uid forces a fresh mount per entry, so each
+  // page initializes from its own saved view state (page/sort/scroll)
+  // when the user navigates Back to it.
+  const key = route.__uid ?? 0;
   switch (route.page) {
     case 'catalog':
-      return <CatalogPage />;
+      return <CatalogPage key={key} />;
     case 'video':
-      return <VideoDetailPage />;
+      return <VideoDetailPage key={key} />;
     case 'taxonomies':
-      return <TaxonomiesPage />;
+      return <TaxonomiesPage key={key} />;
     case 'account':
-      return <AccountPage />;
+      return <AccountPage key={key} />;
     case 'library':
-      return <LibraryPage />;
+      return <LibraryPage key={key} />;
     case 'downloads':
-      return <DownloadsPage />;
+      return <DownloadsPage key={key} />;
     case 'hard-filter':
-      return <HardFilterPage />;
+      return <HardFilterPage key={key} />;
     case 'settings':
-      return <SettingsPage />;
+      return <SettingsPage key={key} />;
     default:
-      return <DiscoverPage />;
+      return <DiscoverPage key={key} />;
   }
 };
 

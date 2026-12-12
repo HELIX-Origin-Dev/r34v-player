@@ -2,10 +2,12 @@ import React, { useMemo, useState } from 'react';
 import { Play, Trash2 } from 'lucide-react';
 import { formatBytes } from '@shared/format';
 import { useApp } from '@/context/AppContext';
+import { useRouteScrollRestoration } from '@/components/useRouteScrollRestoration';
 import styles from './Pages.module.scss';
 
 export const LibraryPage: React.FC = () => {
   const { api, offlineLibrary, openOfflineVideo, settings, notify } = useApp();
+  useRouteScrollRestoration(true);
   const [filter, setFilter] = useState('');
 
   const items = useMemo(() => {

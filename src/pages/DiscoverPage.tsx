@@ -1,6 +1,7 @@
 import React from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { useRouteScrollRestoration } from '@/components/useRouteScrollRestoration';
 import { useCatalog } from '@/components/video/useCatalog';
 import { VideoCard } from '@/components/video/VideoCard';
 import styles from './Pages.module.scss';
@@ -34,6 +35,7 @@ const Row: React.FC<{
 
 export const DiscoverPage: React.FC = () => {
   const { auth, setAuthModalOpen } = useApp();
+  useRouteScrollRestoration(true);
 
   return (
     <div className={styles.page}>

@@ -11,6 +11,7 @@ import type {
   OfflineVideoItem,
   QueueItem,
   R34VAPI,
+  ToolDownloadProgress,
   VideoCard,
   WatchHistoryEntry,
 } from '@shared/types';
@@ -27,6 +28,8 @@ export type AppPage =
   | 'settings';
 
 export interface AppRoute {
+  /** Internal stable identity of this history entry (assigned by navigate()). */
+  __uid?: number;
   page: AppPage;
   feed?: CatalogFeed;
   searchQuery?: string;
@@ -55,6 +58,9 @@ interface AppContextValue {
   canGoBack: boolean;
   navigate: (next: AppRoute) => void;
   goBack: () => void;
+  /** Per-history-entry UI state (pagination, sort, scroll) restored on Back. */
+  getViewState: (uid?: number) => Record<string, unknown>;
+  setViewState: (patch: Record<string, unknown>, uid?: number) => void;
   openVideo: (card: Pick<VideoCard, 'id' | 'url'>) => void;
   openOfflineVideo: (item: OfflineVideoItem) => void;
 
@@ -96,6 +102,8 @@ interface AppContextValue {
 
   toasts: ToastItem[];
   notify: (message: string, tone?: 'info' | 'success' | 'error') => void;
+
+  toolProgress: ToolDownloadProgress | null;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -111,6 +119,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   privacyPinEnabled: false,
   maxConcurrentDownloads: 2,
   bossKeyEnabled: true,
+  ffmpegEnabled: true,
 };
 
 const DEFAULT_AUTH: AuthState = {
@@ -133,7 +142,9 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const api = window.r34v!;
-  const [historyStack, setHistoryStack] = useState<AppRoute[]>([{ page: 'discover' }]);
+  const uidRef = React.useRef(1);
+  const viewStateRef = React.useRef(new Map<number, Record<string, unknown>>());
+  const [historyStack, setHistoryStack] = useState<AppRoute[]>([{ page: 'discover', __uid: 1 }]);
   const route = historyStack[historyStack.length - 1];
 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -150,6 +161,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [bossKeyActive, setBossKeyActive] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [toolProgress, setToolProgress] = useState<ToolDownloadProgress | null>(null);
 
   const notify = useCallback((message: string, tone: 'info' | 'success' | 'error' = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -196,6 +208,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       onAdBlockStats: (stats) => setAdblockStats(stats),
       onBossKey: () => setBossKeyActive((prev) => !prev),
       onLock: () => setLocked(true),
+      onToolDownloadProgress: (progress) => setToolProgress(progress),
     });
 
     return () => {
@@ -206,17 +219,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const navigate = useCallback((next: AppRoute) => {
     if (next.page !== 'video') setTheaterMode(false);
-    setHistoryStack((prev) => [...prev.slice(-24), next]);
+    const uid = ++uidRef.current;
+    const entry: AppRoute = { ...next, __uid: uid };
+    setHistoryStack((prev) => [...prev.slice(-24), entry]);
   }, []);
 
   const goBack = useCallback(() => {
     setHistoryStack((prev) => {
       if (prev.length <= 1) return prev;
+      const poppedUid = prev[prev.length - 1]?.__uid;
+      if (poppedUid !== undefined) viewStateRef.current.delete(poppedUid);
       const nextStack = prev.slice(0, -1);
       if (nextStack[nextStack.length - 1]?.page !== 'video') setTheaterMode(false);
       return nextStack;
     });
   }, []);
+
+  const getViewState = useCallback(
+    (uid?: number): Record<string, unknown> => {
+      const targetUid = uid ?? route.__uid ?? 1;
+      return viewStateRef.current.get(targetUid) ?? {};
+    },
+    [route.__uid]
+  );
+
+  const setViewState = useCallback(
+    (patch: Record<string, unknown>, uid?: number) => {
+      const targetUid = uid ?? route.__uid ?? 1;
+      const current = viewStateRef.current.get(targetUid) ?? {};
+      viewStateRef.current.set(targetUid, { ...current, ...patch });
+    },
+    [route.__uid]
+  );
 
   const openVideo = useCallback(
     (card: Pick<VideoCard, 'id' | 'url'>) => {
@@ -341,6 +375,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       canGoBack: historyStack.length > 1,
       navigate,
       goBack,
+      getViewState,
+      setViewState,
       openVideo,
       openOfflineVideo,
       settings,
@@ -374,6 +410,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setTheaterMode,
       toasts,
       notify,
+      toolProgress,
     }),
     [
       api,
@@ -381,6 +418,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       historyStack.length,
       navigate,
       goBack,
+      getViewState,
+      setViewState,
       openVideo,
       openOfflineVideo,
       settings,
@@ -410,6 +449,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       theaterMode,
       toasts,
       notify,
+      toolProgress,
     ]
   );
 

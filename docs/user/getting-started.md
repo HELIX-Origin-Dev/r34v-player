@@ -7,9 +7,8 @@
 | **Windows 10/11 (x64)** | Electron 36 | NSIS Setup (`asInvoker`) & Portable `.exe` |
 | **macOS 12+** | Electron 36 | Hardened Runtime `.dmg` & `.zip` |
 | **Linux** | Electron 36 | `.AppImage` & `.deb` |
-| **Android 11–16+** | Capacitor 9 | Signed/Debug `.apk` (Scoped Storage) |
 
-> **Note:** iOS is not supported.
+> **Note:** R34V Player is desktop-only; there is no Android or iOS build.
 
 ## First Launch
 

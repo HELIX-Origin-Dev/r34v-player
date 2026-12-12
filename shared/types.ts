@@ -290,10 +290,28 @@ export interface AppSettings {
   privacyPinEnabled: boolean;
   maxConcurrentDownloads: number;
   bossKeyEnabled: boolean;
+  /** Use FFmpeg (system or app-managed download) for playback when it helps. */
+  ffmpegEnabled: boolean;
+}
+
+export interface ManagedToolStatus {
+  available: boolean;
+  version: string | null;
+  source: 'managed' | 'system' | null;
+  binaryPath: string | null;
+}
+
+export type FfmpegStatus = ManagedToolStatus;
+
+export interface ToolDownloadProgress {
+  phase: 'download' | 'extract' | 'done' | 'error';
+  receivedBytes: number;
+  totalBytes: number | null;
+  message?: string;
 }
 
 export interface R34VAPI {
-  platform: 'electron' | 'android' | 'web';
+  platform: 'electron';
   getCatalog(query: CatalogQuery): Promise<CatalogResult>;
   getVideoDetail(videoUrlOrId: string | number): Promise<VideoDetail>;
   getTaxonomies(kind: 'categories' | 'tags' | 'models', page?: number, sortBy?: string): Promise<TaxonomyResult>;
@@ -358,6 +376,9 @@ export interface R34VAPI {
 
   getAdBlockStats(): Promise<AdBlockStats>;
 
+  getFfmpegStatus(): Promise<FfmpegStatus>;
+  downloadFfmpeg(): Promise<FfmpegStatus>;
+
   setPrivacyPin(pin: string | null): Promise<{ enabled: boolean }>;
   verifyPrivacyPin(pin: string): Promise<boolean>;
 
@@ -376,6 +397,7 @@ export interface R34VAPI {
     onAdBlockStats?: (stats: AdBlockStats) => void;
     onBossKey?: () => void;
     onLock?: () => void;
+    onToolDownloadProgress?: (progress: ToolDownloadProgress) => void;
   }): () => void;
 }
 
