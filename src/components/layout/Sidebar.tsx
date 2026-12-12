@@ -6,12 +6,9 @@ import {
   Flame,
   FolderHeart,
   HardDrive,
-  Hash,
+  LayoutDashboard,
   Settings,
-  Star,
-  TrendingUp,
   UserCheck,
-  Users,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import styles from './Sidebar.module.scss';
@@ -38,6 +35,13 @@ export const Sidebar: React.FC = () => {
         <div className={styles.groupLabel}>Browse</div>
         <button
           type="button"
+          className={`${styles.navBtn} ${route.page === 'dashboard' ? styles.active : ''}`}
+          onClick={() => navigate({ page: 'dashboard' })}
+        >
+          <span className={styles.navLeft}><LayoutDashboard size={16} /> Dashboard</span>
+        </button>
+        <button
+          type="button"
           className={`${styles.navBtn} ${route.page === 'discover' ? styles.active : ''}`}
           onClick={() => navigate({ page: 'discover' })}
         >
@@ -48,21 +52,7 @@ export const Sidebar: React.FC = () => {
           className={`${styles.navBtn} ${isCatalog('latest') ? styles.active : ''}`}
           onClick={() => navigate({ page: 'catalog', feed: 'latest' })}
         >
-          <span className={styles.navLeft}><Flame size={16} /> Latest Updates</span>
-        </button>
-        <button
-          type="button"
-          className={`${styles.navBtn} ${isCatalog('top-rated') ? styles.active : ''}`}
-          onClick={() => navigate({ page: 'catalog', feed: 'top-rated' })}
-        >
-          <span className={styles.navLeft}><Star size={16} /> Top Rated</span>
-        </button>
-        <button
-          type="button"
-          className={`${styles.navBtn} ${isCatalog('most-popular') ? styles.active : ''}`}
-          onClick={() => navigate({ page: 'catalog', feed: 'most-popular' })}
-        >
-          <span className={styles.navLeft}><TrendingUp size={16} /> Most Popular</span>
+          <span className={styles.navLeft}><Flame size={16} /> Catalog</span>
         </button>
       </div>
 
@@ -70,24 +60,10 @@ export const Sidebar: React.FC = () => {
         <div className={styles.groupLabel}>Directory</div>
         <button
           type="button"
-          className={`${styles.navBtn} ${route.page === 'taxonomies' && route.taxonomyKind === 'categories' ? styles.active : ''}`}
+          className={`${styles.navBtn} ${route.page === 'taxonomies' ? styles.active : ''}`}
           onClick={() => navigate({ page: 'taxonomies', taxonomyKind: 'categories' })}
         >
-          <span className={styles.navLeft}><FolderHeart size={16} /> Categories</span>
-        </button>
-        <button
-          type="button"
-          className={`${styles.navBtn} ${route.page === 'taxonomies' && route.taxonomyKind === 'tags' ? styles.active : ''}`}
-          onClick={() => navigate({ page: 'taxonomies', taxonomyKind: 'tags' })}
-        >
-          <span className={styles.navLeft}><Hash size={16} /> Tags</span>
-        </button>
-        <button
-          type="button"
-          className={`${styles.navBtn} ${route.page === 'taxonomies' && route.taxonomyKind === 'models' ? styles.active : ''}`}
-          onClick={() => navigate({ page: 'taxonomies', taxonomyKind: 'models' })}
-        >
-          <span className={styles.navLeft}><Users size={16} /> Artists & Models</span>
+          <span className={styles.navLeft}><FolderHeart size={16} /> Directory</span>
         </button>
       </div>
 

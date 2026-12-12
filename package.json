@@ -1,6 +1,6 @@
 {
   "name": "r34v-player",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Ad-free desktop client with enhanced video player, two-layer hard-filtering, account sync, and offline library for rule34video.com",
   "homepage": "https://r34v-player.helix-origin.club/",

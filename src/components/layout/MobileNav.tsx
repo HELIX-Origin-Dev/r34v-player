@@ -1,5 +1,5 @@
 import React from 'react';
-import { Compass, Filter, Flame, HardDrive, Settings } from 'lucide-react';
+import { Filter, Flame, HardDrive, LayoutDashboard, Settings } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import styles from './MobileNav.module.scss';
 
@@ -10,11 +10,11 @@ export const MobileNav: React.FC = () => {
     <nav className={styles.mobileNav}>
       <button
         type="button"
-        className={`${styles.item} ${route.page === 'discover' ? styles.active : ''}`}
-        onClick={() => navigate({ page: 'discover' })}
+        className={`${styles.item} ${route.page === 'dashboard' ? styles.active : ''}`}
+        onClick={() => navigate({ page: 'dashboard' })}
       >
-        <Compass size={18} />
-        <span>Discover</span>
+        <LayoutDashboard size={18} />
+        <span>Dashboard</span>
       </button>
       <button
         type="button"

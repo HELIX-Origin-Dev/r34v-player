@@ -407,6 +407,10 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('adblock:stats', () => adShield.getStats());
+  ipcMain.handle('cache:stats', async () => {
+    await apiCache.init().catch(() => {});
+    return apiCache.stats();
+  });
 
   ipcMain.handle('ffmpeg:status', () => ffmpegService.getStatus());
   ipcMain.handle('ffmpeg:download', () => ffmpegService.downloadManaged());

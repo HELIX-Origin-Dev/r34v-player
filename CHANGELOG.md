@@ -4,6 +4,11 @@ All notable changes to **R34V Player** will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
+### Added
+- **Dashboard (new home page):** Stat cards for watch history, Watch Queue, offline library (with total size), active downloads, AdShield blocks, and API cache entries/size; panels for Continue Watching (with resume progress), Up Next, active/recent downloads, and recent offline videos — all clickable through to playback or their sections. Discover remains one click away in the sidebar. The sidebar is consolidated with the dashboard's arrival: Browse is now Dashboard / Discover / Catalog (Top Rated and Most Popular remain reachable from Discover rows), and Categories/Tags/Artists collapse into a single Directory entry with in-page kind tabs.
+
 ## [0.2.0] - 2026-12-12
 
 > **Breaking change:** the Android/Capacitor companion app has been removed; R34V Player is now desktop-only (Windows, macOS, Linux via Electron).

@@ -303,6 +303,11 @@ export interface ManagedToolStatus {
 
 export type FfmpegStatus = ManagedToolStatus;
 
+export interface CacheStats {
+  entries: number;
+  bytes: number;
+}
+
 export interface ToolDownloadProgress {
   phase: 'download' | 'extract' | 'done' | 'error';
   receivedBytes: number;
@@ -375,6 +380,7 @@ export interface R34VAPI {
   setQueue(items: QueueItem[]): Promise<QueueItem[]>;
 
   getAdBlockStats(): Promise<AdBlockStats>;
+  getCacheStats(): Promise<CacheStats>;
 
   getFfmpegStatus(): Promise<FfmpegStatus>;
   downloadFfmpeg(): Promise<FfmpegStatus>;

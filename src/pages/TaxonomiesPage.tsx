@@ -46,6 +46,21 @@ export const TaxonomiesPage: React.FC = () => {
 
   return (
     <div className={styles.page}>
+      <div className={styles.toolbar} role="tablist" aria-label="Directory kind">
+        {(Object.keys(TITLES) as Array<keyof typeof TITLES>).map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={kind === k}
+            className={kind === k ? styles.btnPrimary : styles.btn}
+            onClick={() => navigate({ page: 'taxonomies', taxonomyKind: k })}
+          >
+            {TITLES[k]}
+          </button>
+        ))}
+      </div>
+
       <div className={styles.pageHeader}>
         <h1>{TITLES[kind]}</h1>
         <input
