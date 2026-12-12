@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import type { SortOption } from '@shared/types';
 import { useApp } from '@/context/AppContext';
+import { useRouteScrollRestoration } from '@/components/useRouteScrollRestoration';
 import { useCatalog } from '@/components/video/useCatalog';
 import { Pager, VideoGrid } from '@/components/video/VideoGrid';
 import styles from './Pages.module.scss';
@@ -17,14 +18,18 @@ const SORTS: Array<{ value: SortOption; label: string }> = [
 ];
 
 export const CatalogPage: React.FC = () => {
-  const { route, setAuthModalOpen } = useApp();
-  const [page, setPage] = useState(1);
-  const [sortBy, setSortBy] = useState<SortOption>('');
+  const { route, setAuthModalOpen, getViewState, setViewState } = useApp();
+  const saved = getViewState(route.__uid ?? 1);
+  const [page, setPage] = useState<number>(
+    typeof saved.catalogPage === 'number' && saved.catalogPage > 0 ? saved.catalogPage : 1
+  );
+  const [sortBy, setSortBy] = useState<SortOption>(
+    typeof saved.catalogSortBy === 'string' ? (saved.catalogSortBy as SortOption) : ''
+  );
 
-  const routeKey = JSON.stringify(route);
   useEffect(() => {
-    setPage(1);
-  }, [routeKey]);
+    setViewState({ catalogPage: page, catalogSortBy: sortBy });
+  }, [page, sortBy, setViewState]);
 
   const { result, loading, error } = useCatalog(
     {
@@ -40,6 +45,8 @@ export const CatalogPage: React.FC = () => {
     },
     []
   );
+
+  useRouteScrollRestoration(result !== null);
 
   const heading =
     route.filterLabel ||

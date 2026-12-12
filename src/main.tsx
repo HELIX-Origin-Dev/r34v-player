@@ -33,8 +33,9 @@ function renderBootError(err: unknown): void {
 
 async function bootstrap(): Promise<void> {
   if (!window.r34v) {
-    const { installCapacitorBridge } = await import('@/platform/capacitorBridge');
-    installCapacitorBridge();
+    throw new Error(
+      'R34V Player is a desktop app. Launch it via the Electron shell (npm run dev / npm start) — the preload bridge is unavailable in a plain browser.'
+    );
   }
 
   ReactDOM.createRoot(document.getElementById('root')!).render(

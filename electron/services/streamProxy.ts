@@ -5,6 +5,7 @@ import path from 'node:path';
 import { R34V_BASE_URL } from '../../shared/adblockRules';
 import { buildStreamKey, parseHttpRange } from '../../shared/format';
 import { AuthService, R34V_USER_AGENT } from './authService';
+import { decidePlayback, FfmpegService } from './ffmpegService';
 import { R34VClient } from './r34vClient';
 
 export { buildStreamKey, parseHttpRange };
@@ -28,6 +29,7 @@ interface StreamEntry {
   done: boolean;
   error: string | null;
   activeReaders: number;
+  ffmpegProcessed: boolean;
   lastAccessedAt: number;
   emitter: EventEmitter;
   controller: AbortController | null;
@@ -43,12 +45,36 @@ export class StreamProxyService {
   private streamsDir: string;
   private auth: AuthService;
   private client: R34VClient;
+  private ffmpeg: FfmpegService | null;
+  private ffmpegEnabled: (() => boolean) | null;
   private entries = new Map<string, StreamEntry>();
 
-  constructor(cacheDir: string, auth: AuthService, client: R34VClient) {
+  constructor(
+    cacheDir: string,
+    auth: AuthService,
+    client: R34VClient,
+    ffmpeg?: FfmpegService | null,
+    ffmpegEnabled?: (() => boolean) | null
+  ) {
     this.streamsDir = path.join(cacheDir, 'streams');
     this.auth = auth;
     this.client = client;
+    this.ffmpeg = ffmpeg ?? null;
+    this.ffmpegEnabled = ffmpegEnabled ?? null;
+  }
+
+  private ffmpegOn(): boolean {
+    return Boolean(this.ffmpeg) && (!this.ffmpegEnabled || this.ffmpegEnabled());
+  }
+
+  private streamHeaders(pageUrl: string): Record<string, string> {
+    const headers: Record<string, string> = {
+      'User-Agent': R34V_USER_AGENT,
+      Referer: pageUrl || `${R34V_BASE_URL}/`,
+    };
+    const cookie = this.auth.getCookieHeaderSync();
+    if (cookie) headers.Cookie = cookie;
+    return headers;
   }
 
   async prepareStream(req: PrepareStreamRequest): Promise<string> {
@@ -59,6 +85,12 @@ export class StreamProxyService {
       existing.lastAccessedAt = Date.now();
       await existing.readyPromise;
       if (!existing.error) {
+        // Opportunistically faststart-remux a completed direct download
+        // (stream copy) when nobody is reading it — improves seeking on
+        // replay. Never blocks or breaks playback on failure.
+        if (existing.done && !existing.ffmpegProcessed && existing.activeReaders === 0) {
+          await this.maybeFaststartRemux(existing).catch(() => {});
+        }
         return `r34v-media://stream/${key}`;
       }
     }
@@ -86,13 +118,14 @@ export class StreamProxyService {
       done: false,
       error: null,
       activeReaders: 0,
+      ffmpegProcessed: false,
       lastAccessedAt: Date.now(),
       emitter,
       controller: new AbortController(),
       readyPromise: Promise.resolve(),
     };
 
-    entry.readyPromise = this.startSequentialBuffer(entry);
+    entry.readyPromise = this.startPlayback(entry);
     this.entries.set(key, entry);
 
     await entry.readyPromise;
@@ -102,6 +135,141 @@ export class StreamProxyService {
       throw new Error(entry.error);
     }
     return `r34v-media://stream/${key}`;
+  }
+
+  /**
+   * Choose the playback path for a fresh entry. With FFmpeg available
+   * and enabled, probe the remote stream: codecs Chromium cannot play
+   * go through a fragmented-MP4 transcode (playable while encoding);
+   * everything else uses the existing sequential buffer. Any probe
+   * failure falls back to the direct path.
+   */
+  private async startPlayback(entry: StreamEntry): Promise<void> {
+    if (this.ffmpegOn() && this.ffmpeg) {
+      try {
+        const probe = await this.ffmpeg.probe(entry.streamUrl, this.streamHeaders(entry.pageUrl));
+        if (probe && decidePlayback(probe) === 'transcode') {
+          // A completed transcode from a previous session is reused by
+          // startFfmpegTranscode's caller via the on-disk cache check
+          // inside startSequentialBuffer's existing-file path — here we
+          // only transcode when no playable file is already cached.
+          const cached = await fsp.stat(entry.filePath).catch(() => null);
+          if (!cached || cached.size === 0) {
+            return this.startFfmpegTranscode(entry);
+          }
+          entry.ffmpegProcessed = true;
+        }
+      } catch {
+        // fall through to direct buffering
+      }
+    }
+    return this.startSequentialBuffer(entry);
+  }
+
+  private startFfmpegTranscode(entry: StreamEntry): Promise<void> {
+    let resolveReady!: () => void;
+    const ready = new Promise<void>((res) => {
+      resolveReady = res;
+    });
+    let readySettled = false;
+    const markReady = () => {
+      if (!readySettled) {
+        readySettled = true;
+        resolveReady();
+      }
+    };
+
+    void (async () => {
+      const partPath = `${entry.filePath}.part`;
+      let retries = 0;
+      const maxRetries = 1;
+      try {
+        await fsp.unlink(partPath).catch(() => {});
+
+        while (retries <= maxRetries && !entry.controller?.signal.aborted && this.ffmpeg) {
+          try {
+            const transcodePromise = this.ffmpeg.transcodeToFragmentedMp4({
+              inputUrl: entry.streamUrl,
+              headers: this.streamHeaders(entry.pageUrl),
+              outputFile: partPath,
+              signal: entry.controller?.signal,
+            });
+
+            // Poll output size so tailing readers + progress see growth
+            // while the fragmented MP4 is still being encoded.
+            const poll = setInterval(() => {
+              void fsp
+                .stat(partPath)
+                .then((st) => {
+                  if (st.size > entry.downloadedBytes) {
+                    entry.downloadedBytes = st.size;
+                    entry.emitter.emit('progress');
+                  }
+                  if (st.size > 128 * 1024) markReady();
+                })
+                .catch(() => {});
+            }, 400);
+            poll.unref?.();
+
+            try {
+              await transcodePromise;
+            } finally {
+              clearInterval(poll);
+            }
+
+            const finalStat = await fsp.stat(partPath);
+            await fsp.rename(partPath, entry.filePath);
+            entry.downloadedBytes = finalStat.size;
+            entry.totalBytes = finalStat.size;
+            entry.done = true;
+            entry.ffmpegProcessed = true;
+            entry.emitter.emit('progress');
+            markReady();
+            return;
+          } catch (err) {
+            if (entry.controller?.signal.aborted) return;
+            retries++;
+            if (retries > maxRetries) throw err;
+            await this.resolveFreshUrl(entry);
+            await fsp.unlink(partPath).catch(() => {});
+          }
+        }
+      } catch (err) {
+        entry.error = err instanceof Error ? err.message : String(err);
+        await fsp.unlink(partPath).catch(() => {});
+      } finally {
+        markReady();
+      }
+    })();
+
+    return ready;
+  }
+
+  /**
+   * Faststart-remux a completed direct download in place (lossless
+   * stream copy) when its moov box sits after mdat. Improves seek
+   * behavior on replay; failures leave the original file untouched.
+   */
+  private async maybeFaststartRemux(entry: StreamEntry): Promise<void> {
+    if (!this.ffmpeg || !this.ffmpegOn()) return;
+    entry.ffmpegProcessed = true; // one attempt per entry lifecycle
+    const faststart = await FfmpegService.isMp4Faststart(entry.filePath);
+    if (faststart !== false) return;
+    const tmpPath = `${entry.filePath}.ffmpeg-tmp.mp4`;
+    const ok = await this.ffmpeg.remuxFaststart(entry.filePath, tmpPath);
+    if (!ok) {
+      await fsp.unlink(tmpPath).catch(() => {});
+      return;
+    }
+    const stat = await fsp.stat(tmpPath).catch(() => null);
+    if (!stat || stat.size === 0) {
+      await fsp.unlink(tmpPath).catch(() => {});
+      return;
+    }
+    await fsp.rename(tmpPath, entry.filePath);
+    entry.downloadedBytes = stat.size;
+    entry.totalBytes = stat.size;
+    entry.emitter.emit('progress');
   }
 
   private async resolveFreshUrl(entry: StreamEntry): Promise<string> {

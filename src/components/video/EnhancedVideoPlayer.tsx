@@ -103,7 +103,7 @@ export const EnhancedVideoPlayer: React.FC<EnhancedVideoPlayerProps> = ({
     setErrorMsg('');
     setBuffering(true);
     const raw = activeQuality.streamUrl;
-    if (raw.startsWith('r34v-media://') || raw.startsWith('capacitor://') || raw.startsWith('http://localhost')) {
+    if (raw.startsWith('r34v-media://') || raw.startsWith('http://localhost')) {
       setResolvedSrc(raw);
       return;
     }

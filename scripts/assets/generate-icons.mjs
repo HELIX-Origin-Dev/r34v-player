@@ -15,14 +15,6 @@ const SOURCE_SVG = path.join(BUILD_ICONS_DIR, 'icon.svg');
 const MASTER_PNG = path.join(BUILD_ICONS_DIR, 'icon-1024.png');
 
 const ALL_SIZES = [16, 24, 32, 48, 64, 72, 96, 128, 144, 180, 192, 256, 384, 400, 512, 1024];
-// Android launcher densities (mdpi..xxxhdpi) synced into android/ mipmaps below.
-const ANDROID_MIPMAPS = [
-  { density: 'mdpi', size: 48 },
-  { density: 'hdpi', size: 72 },
-  { density: 'xhdpi', size: 96 },
-  { density: 'xxhdpi', size: 144 },
-  { density: 'xxxhdpi', size: 192 },
-];
 const BRAND_PNG_SIZES = [16, 24, 32, 48, 64, 96, 128, 180, 192, 256, 384, 512, 1024];
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
 
@@ -286,18 +278,4 @@ runScript('Assets :: Generate Multi-OS Brand Icons', async () => {
   fs.copyFileSync(path.join(PNG_OUT_DIR, '32x32.png'), path.join(DOCS_THEME_DIR, 'favicon.png'));
   fs.copyFileSync(SOURCE_SVG, path.join(DOCS_THEME_DIR, 'favicon.svg'));
   log.ok('Wrote mdBook docs favicons to theme/');
-
-  // Android launcher mipmaps (all three variants use the full master icon)
-  const androidResDir = path.join(ROOT_DIR, 'android', 'app', 'src', 'main', 'res');
-  if (fs.existsSync(androidResDir)) {
-    for (const { density, size } of ANDROID_MIPMAPS) {
-      const mipmapDir = path.join(androidResDir, `mipmap-${density}`);
-      if (!fs.existsSync(mipmapDir)) continue;
-      const srcPng = path.join(PNG_OUT_DIR, `${size}x${size}.png`);
-      for (const name of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) {
-        fs.copyFileSync(srcPng, path.join(mipmapDir, name));
-      }
-    }
-    log.ok('Synced Android launcher mipmaps (mdpi..xxxhdpi)');
-  }
 });

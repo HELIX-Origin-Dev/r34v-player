@@ -80,6 +80,7 @@ function createDefaultState(defaultDownloadsDir: string): PersistedState {
       privacyPinEnabled: false,
       maxConcurrentDownloads: 2,
       bossKeyEnabled: true,
+      ffmpegEnabled: true,
     },
     hardFilter: { ...DEFAULT_HARD_FILTER },
     offlineLibrary: [],

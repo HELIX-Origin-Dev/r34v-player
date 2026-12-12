@@ -2,6 +2,20 @@
 
 All notable changes to **R34V Player** will be documented in this file.
 
+## [Unreleased]
+
+## [0.2.0] - 2026-12-12
+
+> **Breaking change:** the Android/Capacitor companion app has been removed; R34V Player is now desktop-only (Windows, macOS, Linux via Electron).
+
+### Added
+- **Back Navigation Restoration:** Opening a video and pressing Back now returns to the exact catalog/taxonomy/account page, sort order, and scroll position the user left, instead of resetting to page 1. Each history entry carries its own UI state.
+- **Two-Tier API Cache:** Parsed catalog, video detail, taxonomy, and account results are cached in memory and persisted to disk (`PersistentCache`, per-resource memory/disk TTLs, LRU eviction, debounced atomic writes) in the Electron main process, keyed by request URL plus user/filter scope. Cache hits skip both network fetches and background-worker parsing; in-flight requests are deduplicated, verification responses are never cached, and mutations/filter changes invalidate the cache.
+- **Optional FFmpeg Support:** Settings now detects a system FFmpeg (PATH or WinGet/Gyan install) or downloads an official build (BtbN GitHub releases with SHA-256 asset-digest verification on Windows/Linux, Evermeet on macOS) into the app cache. When enabled, streams Chromium cannot play (HEVC, VP9/AV1, AC-3 audio, …) are transcoded to fragmented MP4 by `StreamProxyService`, and completed downloads are faststart-remuxed for better seeking. All paths fall back to direct streaming when FFmpeg is unavailable, disabled, or fails.
+
+### Removed
+- **Android/Capacitor Companion:** Removed the unsupported Capacitor Android companion entirely (`android/`, Capacitor bridge/deps/scripts, Android CI/release jobs, and related docs). R34V Player is now desktop-only (Windows, macOS, Linux via Electron).
+
 ## [0.1.2] - 2026-12-11
 
 ### Fixed

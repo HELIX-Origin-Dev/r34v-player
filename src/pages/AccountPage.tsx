@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { AccountTab, CatalogResult, PlaylistSummary } from '@shared/types';
 import { useApp } from '@/context/AppContext';
+import { useRouteScrollRestoration } from '@/components/useRouteScrollRestoration';
 import { Pager, VideoGrid } from '@/components/video/VideoGrid';
 import styles from './Pages.module.scss';
 
@@ -12,14 +13,23 @@ const TABS: Array<{ id: AccountTab; label: string }> = [
 ];
 
 export const AccountPage: React.FC = () => {
-  const { api, auth, route, navigate, setAuthModalOpen, notify, watchHistory, clearWatchHistory, openVideo } = useApp();
+  const { api, auth, route, navigate, setAuthModalOpen, notify, watchHistory, clearWatchHistory, openVideo, getViewState, setViewState } = useApp();
   const tab = route.accountTab || 'favorites';
-  const [page, setPage] = useState(1);
+  const saved = getViewState(route.__uid ?? 1);
+  const [page, setPage] = useState<number>(
+    typeof saved.accountPage === 'number' && saved.accountPage > 0 ? saved.accountPage : 1
+  );
   const [data, setData] = useState<CatalogResult | null>(null);
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => setPage(1), [tab, route.playlistId]);
+  useEffect(() => {
+    setViewState({ accountPage: page });
+  }, [page, setViewState]);
+
+  useRouteScrollRestoration(
+    data !== null || tab === 'history' || (tab === 'playlists' && !route.playlistId && !loading)
+  );
 
   useEffect(() => {
     if (!auth.isAuthenticated) return;

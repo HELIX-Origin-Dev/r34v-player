@@ -19,7 +19,7 @@ function getFlag(name, fallback = '') {
   return fallback;
 }
 
-const VALID_TARGETS = new Set(['win', 'mac', 'linux', 'android']);
+const VALID_TARGETS = new Set(['win', 'mac', 'linux']);
 const targetOs = getFlag(
   'os',
   process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux'
@@ -27,17 +27,12 @@ const targetOs = getFlag(
 
 if (!VALID_TARGETS.has(targetOs)) {
   console.error(
-    `[ERROR] Invalid target "${targetOs}". Usage: node scripts/release/_runner.mjs --os=win|mac|linux|android [--signing-env=<path>] [--variant=debug|release]`
+    `[ERROR] Invalid target "${targetOs}". Usage: node scripts/release/_runner.mjs --os=win|mac|linux [--signing-env=<path>]`
   );
   process.exit(1);
 }
 
 const rawSigningEnv = (getFlag('signing-env') || process.env.HELIX_SIGNING_ENV_FILE || '').trim();
-const variant = getFlag('variant', 'debug').toLowerCase();
-if (targetOs === 'android' && variant !== 'debug' && variant !== 'release') {
-  console.error(`[ERROR] Invalid Android variant "${variant}". Expected debug or release.`);
-  process.exit(1);
-}
 
 const logDir = path.join(REPO_ROOT, 'logs');
 fs.mkdirSync(logDir, { recursive: true });
@@ -60,32 +55,7 @@ if (targetOs === 'win' && rawSigningEnv) {
 const pkgArgs = ['scripts/build/package.mjs', `--target=${targetOs}`, '--skip-build'];
 if (signArg) pkgArgs.push(signArg);
 
-const STEPS =
-  targetOs === 'android'
-    ? [
-        {
-          label: 'Typecheck (Renderer + Electron)',
-          nodeArgs: ['scripts/check/typecheck.mjs'],
-          startPct: 0,
-          endPct: 20,
-          expectedSec: 20,
-        },
-        {
-          label: 'Sync Capacitor Android',
-          nodeArgs: ['scripts/build/android.mjs', '--mode=sync'],
-          startPct: 20,
-          endPct: 50,
-          expectedSec: 35,
-        },
-        {
-          label: `Package ANDROID APK (${variant})`,
-          nodeArgs: ['scripts/build/android.mjs', '--mode=apk', `--variant=${variant}`],
-          startPct: 50,
-          endPct: 100,
-          expectedSec: 240,
-        },
-      ]
-    : [
+const STEPS = [
         {
           label: 'Typecheck (Renderer + Electron)',
           nodeArgs: ['scripts/check/typecheck.mjs'],
@@ -151,10 +121,6 @@ function detectSubStatus(line, fallback) {
   if (l.includes('typecheck electron')) return 'Checking Electron TS...';
   if (l.includes('compile electron')) return 'Compiling Electron TS...';
   if (l.includes('building for production') || l.includes('transforming...')) return 'Bundling Vite renderer...';
-  if (l.includes('mipmap')) return 'Syncing Android mipmap icons...';
-  if (l.includes('capacitor')) return 'Running Capacitor Android sync...';
-  if (l.includes('gradle') || l.includes('assemble')) return 'Compiling Android Gradle APK...';
-  if (l.includes('.apk')) return 'Copying Android APK to release/...';
   if (l.includes('packaging') && l.includes('platform=')) return 'Preparing app bundle...';
   if (l.includes('asar integrity')) return 'Updating ASAR integrity...';
   if (l.includes('signing')) return 'Authenticode signing...';
@@ -172,7 +138,7 @@ logStream.write(
     `${APP_NAME} - ${targetOs.toUpperCase()} Build & Package Log [${now.toISOString()}]\n` +
     `Repo: ${REPO_ROOT}\n` +
     `Log : ${logFile}\n` +
-    `Sign: ${targetOs === 'android' ? `Variant=${variant}` : signArg ? rawSigningEnv : 'Default / Unsigned'}\n` +
+    `Sign: ${signArg ? rawSigningEnv : 'Default / Unsigned'}\n` +
     `============================================================================\n\n`
 );
 

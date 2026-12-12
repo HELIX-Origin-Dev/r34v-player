@@ -4,7 +4,6 @@
 
 - Node.js `20+` (`npm`)
 - Windows 10/11, macOS 12+, or Linux for Electron desktop
-- Java 21 + Android SDK (for compiling Android APKs locally)
 
 ## Commands
 
@@ -22,8 +21,6 @@ npm run assets::icons           # Regenerate icons, web favicons, mdBook favicon
 npm run assets::installer       # Regenerate NSIS & macOS DMG installer artwork
 npm run assets::social          # Regenerate GitHub social cards & README banners
 
-npm run build::android::sync    # Build renderer, sync mipmap icons & Capacitor Android
-npm run build::package::android # Build Android APK via Gradle
 npm run build::package::win     # Package Windows NSIS + Portable
 npm run build::package::mac     # Package macOS DMG + ZIP
 npm run build::package::linux   # Package Linux AppImage + DEB
@@ -39,8 +36,4 @@ Each OS wrapper runs `scripts/release/_runner.mjs` (typecheck -> full build -> p
 - **macOS / Linux (`bash`):**
   - `./scripts/release/package-mac.sh`
   - `./scripts/release/package-linux.sh`
-- **Android APK (`debug` or `release`):**
-  - `scripts\release\package-android.bat [debug|release]`
-  - `scripts\release\package-android.ps1 [-Variant debug|release]`
-  - `./scripts/release/package-android.sh [--variant=debug|release]`
 
