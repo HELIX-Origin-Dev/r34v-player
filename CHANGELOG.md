@@ -2,7 +2,7 @@
 
 All notable changes to **R34V Player** will be documented in this file.
 
-## Unreleased
+## [0.1.2] - 2026-12-11
 
 ### Fixed
 - **Icon border gradient blend:** the app icon border now uses the org-standard full-frame gradient brush (`Rectangle(40, 40, 944, 944)` at 45°, cyan `#38BDF8` → indigo `#818CF8` at 52% → crimson `#F43F5E`) shared with the other HELIX apps, instead of a shorter point-to-point vector that tiled/wrapped and produced magenta/cyan discontinuities at the corners. Regenerated all icon sizes/containers, installer art, social cards, and banners from the corrected master, and `generate-icons.mjs` now also syncs the Android launcher mipmaps so they cannot drift from the desktop icon.
