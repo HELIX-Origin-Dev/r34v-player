@@ -9,6 +9,7 @@ import { PrivacyOverlays } from '@/components/privacy/PrivacyOverlays';
 import { WatchQueueDrawer } from '@/components/queue/WatchQueueDrawer';
 import { AccountPage } from '@/pages/AccountPage';
 import { CatalogPage } from '@/pages/CatalogPage';
+import { DashboardPage } from '@/pages/DashboardPage';
 import { DiscoverPage } from '@/pages/DiscoverPage';
 import { DownloadsPage } from '@/pages/DownloadsPage';
 import { HardFilterPage } from '@/pages/HardFilterPage';
@@ -26,6 +27,8 @@ const Router: React.FC = () => {
   // when the user navigates Back to it.
   const key = route.__uid ?? 0;
   switch (route.page) {
+    case 'dashboard':
+      return <DashboardPage key={key} />;
     case 'catalog':
       return <CatalogPage key={key} />;
     case 'video':

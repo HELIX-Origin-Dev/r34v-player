@@ -17,6 +17,7 @@ import type {
 } from '@shared/types';
 
 export type AppPage =
+  | 'dashboard'
   | 'discover'
   | 'catalog'
   | 'video'
@@ -144,7 +145,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const api = window.r34v!;
   const uidRef = React.useRef(1);
   const viewStateRef = React.useRef(new Map<number, Record<string, unknown>>());
-  const [historyStack, setHistoryStack] = useState<AppRoute[]>([{ page: 'discover', __uid: 1 }]);
+  const [historyStack, setHistoryStack] = useState<AppRoute[]>([{ page: 'dashboard', __uid: 1 }]);
   const route = historyStack[historyStack.length - 1];
 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);

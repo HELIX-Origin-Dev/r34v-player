@@ -62,6 +62,7 @@ const api: R34VAPI = {
   setQueue: (items: QueueItem[]) => ipcRenderer.invoke('queue:set', items),
 
   getAdBlockStats: () => ipcRenderer.invoke('adblock:stats'),
+  getCacheStats: () => ipcRenderer.invoke('cache:stats'),
 
   getFfmpegStatus: () => ipcRenderer.invoke('ffmpeg:status'),
   downloadFfmpeg: () => ipcRenderer.invoke('ffmpeg:download'),
